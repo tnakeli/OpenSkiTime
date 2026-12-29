@@ -213,7 +213,10 @@ public static class TimingSignals
 public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFactory decoders, RaceEnvironment? environment = null) : IAsyncDisposable
 {
     private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
-    private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null, ClientBoundary? Boundary = null) : IQueuedTimingInput;
+    private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null, ClientBoundary? Boundary = null) : IQueuedTimingInput
+    {
+        public bool Displayed { get; set; }
+    }
     private sealed record RunChange(Guid ListId, TaskCompletionSource Completion);
     private readonly RunningTimingClock _runningClock = new((environment ?? RaceEnvironment.System).Clock);
     private readonly OrderedGate _state = new(GateLevel.Timing);
@@ -582,6 +585,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             var packet = input.Packet!;
             var current = ticks - ticks % TimeSpan.TicksPerDay + packet.TimyDisplay!.Value.Ticks;
             _runningClock.Observe(anchor with { DeviceTicks = current }, packet.ReceivedAt!.Value);
+            input.Displayed = true;
         }
         await foreach (var input in DisplayReadings.ForJournal(queue.Reader.ReadAllAsync(), sessions.Length,
             NeedsEvidence, amount => Interlocked.Add(ref _pending, amount), Display))
@@ -614,7 +618,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                     var first = session.Options.Simulation && !_delivered.Contains(session.Id);
                     _packetReceived[(session.Id, raw.Sequence)] = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp();
                     _packetReceived.Remove((session.Id, raw.Sequence - ReceiveTimeWindow));
-                    anchors[input.Source] = Decode(session, raw, live: true);
+                    anchors[input.Source] = Decode(session, raw, live: true, updateClock: !input.Displayed);
                     Volatile.Write(ref _receivingMemory, _decoders.IsReceivingMemory);
                     if (_observations.Count != before || first)
                     {
@@ -721,7 +725,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         _retry.TrySetResult();
     }
 
-    private TimingObservation? Decode(CaptureSession session, RawTimingPacket packet, bool live = false)
+    private TimingObservation? Decode(CaptureSession session, RawTimingPacket packet, bool live = false, bool updateClock = true)
     {
         if (packet.Protocol != TimingReplay.TransportStatus) { _delivered.Add(session.Id); }
         var superseded = new List<TimingObservation>();
@@ -734,7 +738,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             // The running display clock follows timing impulses and device heartbeats only; informational device input
             // (for example an ALGE Results channel no role uses, or another device day) must not move it.
             // History pages (REST "cloud") carry old triggers, so they never anchor a device clock.
-            if (packet.Stream != "cloud")
+            if (updateClock && packet.Stream != "cloud")
             {
                 foreach (var observation in decoded.Where(x => x.Memory is null && (x.Kind == ObservationKind.Impulse || (x.Kind == ObservationKind.Information && x.PhysicalChannel is null))))
                 { _runningClock.Observe(observation, packet.ReceivedAt); }

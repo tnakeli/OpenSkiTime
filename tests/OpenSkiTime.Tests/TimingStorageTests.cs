@@ -16,6 +16,7 @@ public sealed partial class TimingStorageTests
     public async Task CloseReclaimsRemovedPdfPagesButLeavesAnotherSessionsCaptureAlone()
     {
         using var folder = new Folder();
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Close-time maintenance requires Windows file identity.");
         var path = folder.PathFor("space.ost");
         await using var owner = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
         var list = await SeedAsync(owner, path, 1);
@@ -33,6 +34,10 @@ public sealed partial class TimingStorageTests
             Assert.True(new FileInfo(copy.Path).Length > 1024 * 1024);
             Assert.Empty(Directory.EnumerateFiles(destination, "*.tmp.capture.lock", SearchOption.AllDirectories));
         }
+        await other.CloseAsync();
+        Assert.False(File.Exists(path + "-wal"));
+        Assert.False(File.Exists(path + "-shm"));
+        await other.OpenAsync(path);
         await owner.RemoveCustomPdfForFileAsync(path, id, Command());
         long FreeBytes()
         {
@@ -55,6 +60,14 @@ public sealed partial class TimingStorageTests
         var original = Assert.Single((await owner.ReadTimingAsync(list.Id)).Packets);
         var revision = (await owner.ReadAsync()).Revision;
         var length = new FileInfo(path).Length;
+        // A copy has the same series ID and free pages, but belongs to a different file instance.
+        var replacement = folder.PathFor("replacement.ost");
+        File.Copy(path, replacement);
+        File.Move(replacement, path, overwrite: true);
+        var untouched = await File.ReadAllBytesAsync(path);
+        await owner.CloseAsync();
+        Assert.Equal(untouched, await File.ReadAllBytesAsync(path));
+        Assert.Equal(revision, (await owner.OpenAsync(path)).Revision);
         await owner.CloseAsync();
         Assert.Equal(0, FreeBytes());
         Assert.True(new FileInfo(path).Length < length - 1024 * 1024);

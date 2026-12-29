@@ -548,7 +548,13 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     private readonly OrderedGate _write = new(GateLevel.StoreWrite);
     private bool _disposed;
     private Guid? _openedSeries;
-    public async Task InitializeAsync(CancellationToken ct) => _openedSeries = (await ReadAsync(ct)).Id;
+    private string? _openedFile;
+    public async Task InitializeAsync(CancellationToken ct)
+    {
+        using var file = OwnedFileHandle.Pin(FilePath);
+        _openedSeries = (await ReadAsync(ct)).Id;
+        _openedFile = file?.Identity;
+    }
 
     public string FilePath { get; } = filePath;
 
@@ -727,7 +733,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
         _disposed = true;
         _observer?.Dispose();
         _write.Dispose();
-        return _openedSeries.HasValue ? new ValueTask(Task.Run(ReclaimSpaceAsync)) : ValueTask.CompletedTask;
+        return _openedFile is not null ? new ValueTask(Task.Run(ReclaimSpaceAsync)) : ValueTask.CompletedTask;
     }
 
     // Only the file the operator opened is eligible. A replacement, an old format or an
@@ -740,6 +746,8 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
         {
             if (new FileInfo(FilePath).Length < minimum) { return; }
             using var lease = new FileStream(FilePath + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var file = OwnedFileHandle.Pin(FilePath);
+            if (file is null || file.Identity != _openedFile) { return; }
             // Reading an unverified replacement through a writable connection can
             // recover a hot journal or change its WAL even without an explicit write.
             await using var probe = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadOnly));
@@ -755,7 +763,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             }
             var free = await ReadPragma("freelist_count");
             var bytes = free * await ReadPragma("page_size");
-            if (bytes < minimum || (bytes < 4 * minimum && free * 10 <= await ReadPragma("page_count"))) { return; }
+            var reclaim = bytes >= minimum && (bytes >= 4 * minimum || free * 10 > await ReadPragma("page_count"));
             async Task<bool> IsOriginalAsync(SqliteConnection connection)
             {
                 if (await SqliteSeriesFileStore.VerifyFormatAsync(connection, default) != SeriesMigrations.Current) { return false; }
@@ -769,6 +777,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             if (!await IsOriginalAsync(db)) { return; }
             // Leave the writer as the last connection so it can checkpoint the WAL on close.
             await probe.CloseAsync();
+            if (!reclaim) { return; }
             await using var vacuum = db.CreateCommand();
             vacuum.CommandTimeout = 1;
             vacuum.CommandText = "VACUUM";

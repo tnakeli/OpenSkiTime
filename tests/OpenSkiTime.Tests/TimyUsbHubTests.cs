@@ -973,6 +973,44 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.Null(TimyUsbSource.DisplayTime([.. MatchingSdk(time), 32]));
     }
 
+    [Fact]
+    public async Task UsbDisplayCheckpointsCumulativeDriftAndDoesNotAdvanceAgainWhenFlushed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Timy USB requires 64-bit Windows.");
+        var time = new SteppedTime();
+        var source = new TimyUsbSource(Hubs(time: time), TimyA, _library);
+        await using var workspace = new SeriesWorkspace(new OpenSkiTime.Persistence.SqliteSeriesFileStore(), new AlgeDecoderFactory(),
+            RaceEnvironment.System with { Clock = time });
+        var list = await TimingStorageTests.SeedAsync(workspace, Path.Combine(_library, "drift.ost"), 1);
+        var timing = workspace.Timing!;
+        await timing.SelectRunAsync(list.Id);
+        await timing.StartAsync(source, new("USB", "Test", TimingRulesTests.Date) { RecognizesDeviceMemory = true }, "Test");
+        await EventuallyAsync(() => timing.Connection.Contains("Waiting", StringComparison.Ordinal));
+        var host = Assert.Single(_hosts);
+        host.Emit("C", TimyA, "Connected");
+        async Task Send(string line, TimeSpan delay)
+        {
+            time.Advance(delay);
+            host.Emit("T", TimyA, Convert.ToBase64String(MatchingSdk(line)));
+            await source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
+            await EventuallyAsync(() => timing.Pending == 0);
+        }
+        await Send("10:00:00.0  \r", TimeSpan.FromMilliseconds(100));
+        await Send("10:00:00.1  \r", TimeSpan.FromMilliseconds(100));
+        await Send("10:00:00.2  \r", TimeSpan.FromMilliseconds(300));
+        await Send("10:00:00.3  \r", TimeSpan.FromMilliseconds(300));
+        // A crash here must leave the .3 reference in the journal for a reconnect.
+        var prefix = (await workspace.ReadTimingAsync(list.Id)).Packets;
+        Assert.Equal(MatchingSdk("10:00:00.3  \r"), prefix[^1].Bytes);
+        await Send("10:00:00.4  \r", TimeSpan.FromMilliseconds(100));
+        Assert.Equal(prefix.Count, timing.SavedPackets);
+        Assert.True(timing.LiveDeviceTicks >= TimingRulesTests.Date.ToDateTime(new TimeOnly(10, 0, 0, 400)).Ticks);
+        await Send("OK\r", TimeSpan.FromHours(1));
+        Assert.Equal(prefix.Count + 2, timing.SavedPackets);
+        Assert.True(timing.LiveDeviceTicks < TimingRulesTests.Date.ToDateTime(new TimeOnly(10, 1)).Ticks);
+        await timing.StopAsync();
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
