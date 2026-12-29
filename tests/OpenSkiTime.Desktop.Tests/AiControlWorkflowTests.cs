@@ -256,6 +256,11 @@ public partial class DesktopWorkflowTests
                 recentSeriesStore: new(root), backupPreferencesStore: new(root), fisStore: cache);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
             window.Show();
+            var fileButton = window.FindControl<DropDownButton>("FileMenuButton")!;
+            var menu = Assert.IsType<MenuFlyout>(fileButton.Flyout);
+            menu.ShowAt(fileButton);
+            Assert.True(menu.IsOpen);
+            vm.Series.Name = "Original";
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var creation = vm.Series.CreateAndShowSeriesAsync(async () =>
@@ -273,7 +278,10 @@ public partial class DesktopWorkflowTests
                 Assert.True(caption.IsEffectivelyEnabled);
                 Assert.True(progress.IsEffectivelyVisible);
                 Assert.False(editor.IsEffectivelyEnabled);
-                Assert.False(window.FindControl<DropDownButton>("FileMenuButton")!.IsEffectivelyEnabled);
+                Assert.False(fileButton.IsEffectivelyEnabled);
+                Assert.False(menu.IsOpen);
+                await vm.Series.NewSeriesCommand.ExecuteAsync(null);
+                Assert.Equal("Original", vm.Series.Name);
                 release.SetResult();
                 await Assert.ThrowsAsync<SeriesFileException>(() => creation);
                 Assert.True(editor.IsEffectivelyEnabled);
@@ -289,6 +297,41 @@ public partial class DesktopWorkflowTests
                 window.Close();
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
             }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DesktopOpenKeepsEditingDisabledUntilTheCompetitorDeskIsReady(bool recent)
+    {
+        var root = AuditFolder();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var file = Path.Combine(root, "first.ost");
+            var date = new DateOnly(2026, 12, 1);
+            await using (var seed = new SeriesWorkspace(new SqliteSeriesFileStore()))
+            {
+                await seed.CreateAsync(file, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+            }
+            var cache = new FisLocalStore(root, new ReportSettingsCredential());
+            await cache.SaveListAsync(SyntheticFisArchive());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = file },
+                uiPreferencesStore: new(root), recentSeriesStore: new(root), backupPreferencesStore: new(root), fisStore: cache);
+            bool? editableDuringOpen = null;
+            vm.Series.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SeriesViewModel.IsOpen)) { editableDuringOpen = vm.Series.CanChangeWorkspace; }
+            };
+            if (recent) { await vm.Series.OpenRecentSeriesCommand.ExecuteAsync(file); }
+            else { await vm.Series.OpenSeriesCommand.ExecuteAsync(null); }
+            Assert.False(editableDuringOpen);
+            Assert.True(vm.Series.CanChangeWorkspace);
+            Assert.NotNull(vm.Competitors.FisList);
+            Assert.True(await vm.Window.PrepareWindowCloseAsync());
         }
         finally { Directory.Delete(root, true); }
     }

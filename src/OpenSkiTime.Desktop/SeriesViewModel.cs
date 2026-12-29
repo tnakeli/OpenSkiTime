@@ -48,7 +48,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     [RelayCommand]
     private async Task NewSeriesAsync()
     {
-        if (await Views.Navigation.ConfirmLeavingTimingAsync()) { StartNewSeries(); }
+        if (CanChangeWorkspace && await Views.Navigation.ConfirmLeavingTimingAsync() && CanChangeWorkspace) { StartNewSeries(); }
     }
 
     private void StartNewSeries()
@@ -105,7 +105,11 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
     private bool _isSavingNewSeries;
 
-    public bool CanChangeWorkspace => !IsSavingNewSeries && !Views.Control.ChangingEventFromClient;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
+    private bool _isOpeningSeries;
+
+    public bool CanChangeWorkspace => !IsSavingNewSeries && !IsOpeningSeries && !Views.Control.ChangingEventFromClient;
 
     internal async Task CreateAndShowSeriesAsync(Func<Task<SeriesDetails?>> create, CommandContext? desktopCommand = null)
     {
@@ -168,6 +172,13 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     }
 
     private async Task OpenPathAsync(string path)
+    {
+        IsOpeningSeries = true;
+        try { await OpenAndShowSeriesAsync(path); }
+        finally { IsOpeningSeries = false; }
+    }
+
+    private async Task OpenAndShowSeriesAsync(string path)
     {
         if (workspace.IsOpen && !await Views.Window.FinishOpenSeriesAsync()) { return; }
         await Views.Timing.TimingListeningTask;
@@ -279,6 +290,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     [RelayCommand]
     private async Task BackupAsync()
     {
+        if (!CanChangeWorkspace) { return; }
         await Views.Window.GuardAsync(async () =>
         {
             Views.Competitors.EnsureDeskClean();
