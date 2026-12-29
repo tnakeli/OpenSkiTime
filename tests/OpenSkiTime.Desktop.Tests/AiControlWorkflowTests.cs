@@ -243,6 +243,57 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task SeriesCreationKeepsTheCaptionAndProgressActiveAndRestoresEditingOnFailure()
+    {
+        var root = AuditFolder();
+        Directory.CreateDirectory(root);
+        try
+        {
+            var cache = new FisLocalStore(root, new ReportSettingsCredential());
+            await cache.SaveListAsync(SyntheticFisArchive());
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: new(root),
+                recentSeriesStore: new(root), backupPreferencesStore: new(root), fisStore: cache);
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var creation = vm.Series.CreateAndShowSeriesAsync(async () =>
+            {
+                started.SetResult(Dispatcher.UIThread.CheckAccess());
+                await release.Task;
+                throw new SeriesFileException("Cannot create the test file.");
+            });
+            try
+            {
+                Assert.False(await started.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+                var caption = window.FindControl<Border>("TitleBar")!;
+                var editor = window.FindControl<TextBox>("SeriesStartDateInput")!;
+                var progress = window.FindControl<TextBlock>("SeriesCreationProgress")!;
+                Assert.True(caption.IsEffectivelyEnabled);
+                Assert.True(progress.IsEffectivelyVisible);
+                Assert.False(editor.IsEffectivelyEnabled);
+                Assert.False(window.FindControl<DropDownButton>("FileMenuButton")!.IsEffectivelyEnabled);
+                release.SetResult();
+                await Assert.ThrowsAsync<SeriesFileException>(() => creation);
+                Assert.True(editor.IsEffectivelyEnabled);
+                Assert.False(progress.IsVisible);
+                Assert.NotNull(vm.Competitors.FisList);
+                Assert.False(workspace.IsOpen);
+            }
+            finally
+            {
+                release.TrySetResult();
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlFileCommandsUpdateTheRunningWindowAndCannotDiscardEdits()
     {
         var root = AuditFolder();
@@ -266,8 +317,15 @@ public partial class DesktopWorkflowTests
             var create = Guid.NewGuid();
             var values = new { request_id = create, basis = await Status(), path, name = "First", location = "Place", organizer = "Club",
                 nation = "FIN", season = "2026/27", start_date = "2026-12-01", end_date = "2026-12-02" };
+            var progress = new List<bool>();
+            vm.Series.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SeriesViewModel.IsSavingNewSeries)) { progress.Add(vm.Series.IsSavingNewSeries); }
+            };
             var made = await ControlCall(local, "series.create", values, create);
             Assert.Null(made.Error);
+            Assert.Equal([true, false], progress);
+            Assert.True(vm.Series.CanChangeWorkspace);
             Assert.True(vm.Series.IsOpen);
             Assert.Equal("First", vm.Series.Name);
             Assert.Equal(path, vm.Window.FileLabel);

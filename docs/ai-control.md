@@ -92,7 +92,7 @@ This setting covers replies from this window's CLI and MCP connection. Bibs, res
 
 ## Open, create, back up or close an event
 
-Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
+Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. The desktop shows “Creating event series…” while it prepares the database and reads the cached FIS list in the background. Wait for the command result before editing the new series. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
 
 Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while a competitor is on course, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 

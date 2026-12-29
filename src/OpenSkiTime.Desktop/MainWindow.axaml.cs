@@ -170,7 +170,12 @@ public partial class MainWindow : Window
         {
             var tab = i;
             var item = new MenuItem { Header = SettingsTabs[i] };
-            item.Click += (_, _) => { vm.Settings.SelectedSettingsTab = tab; vm.Navigation.ShowSettingsCommand.Execute(null); };
+            item.Click += (_, _) =>
+            {
+                if (!vm.Series.CanChangeWorkspace) { return; }
+                vm.Settings.SelectedSettingsTab = tab;
+                vm.Navigation.ShowSettingsCommand.Execute(null);
+            };
             settings.Items.Add(item);
         }
         this.FindControl<DropDownButton>("SettingsMenuButton")!.Flyout = settings;
@@ -536,7 +541,7 @@ public partial class MainWindow : Window
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
         // Grid shortcuts (paste, copy, delete) act only while the competitor grid is shown.
-        if (DataContext is not DesktopViewModels vm || !vm.Navigation.IsCompetitorsSection
+        if (DataContext is not DesktopViewModels vm || !vm.Series.CanChangeWorkspace || !vm.Navigation.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }
         // An alias selection belongs to its text control. Never replace it with a real competitor row.

@@ -122,6 +122,9 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
     }
 
     [ObservableProperty] private bool _changingEventFromClient;
+    partial void OnChangingEventFromClientChanged(bool value)
+        => Views.Series.Notify(nameof(SeriesViewModel.CanChangeWorkspace));
+
     internal Func<bool>? IsEditingText { get; set; }
 
     private async Task SetBackupsFromClientAsync(AutomaticBackupSettings before, AutomaticBackupSettings after, CancellationToken ct)
@@ -256,10 +259,14 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
                 if (!backup && workspace.IsOpen && !await Views.Window.FinishOpenSeriesAsync())
                 { throw new ControlException(ControlErrors.Blocked, "Finish closing the event in OpenSkiTime."); }
                 if (Views.Edits.IsDisposed || Requests is null || Views.Edits.OpenEditors().Any()) { throw new SeriesConflictException(); }
+                if (operation.Action == EventFileAction.Create)
+                {
+                    await Views.Series.CreateAndShowSeriesAsync(() => operation.Execute(ct));
+                    return;
+                }
                 var result = await Task.Run(() => operation.Execute(ct), ct);
                 switch (operation.Action)
                 {
-                    case EventFileAction.Create: await Views.Series.ShowCreatedSeriesAsync(result!); break;
                     case EventFileAction.Open:
                     case EventFileAction.Upgrade: await Views.Series.ShowOpenedSeriesAsync(result!); break;
                     case EventFileAction.Close: await Views.Series.ShowClosedSeriesAsync(); break;

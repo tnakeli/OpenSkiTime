@@ -105,9 +105,11 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
 
     internal async Task LoadCompetitorDeskAsync()
     {
-        EnsureFisListLoaded();
+        await LoadCachedListAsync();
         var selectedId = SelectedCompetitorRow?.Id;
-        ShownDesk = await workspace.ReadCompetitorDeskAsync();
+        ShownDesk = Views.Series.IsSavingNewSeries
+            ? await Task.Run(() => workspace.ReadCompetitorDeskAsync())
+            : await workspace.ReadCompetitorDeskAsync();
         SelectedExportRows.Clear();
         CategoryRules.Clear();
         foreach (var rule in ShownDesk.Categories) { CategoryRules.Add(rule); }
