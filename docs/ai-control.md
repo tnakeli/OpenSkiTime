@@ -64,7 +64,7 @@ Timing shows a forerunner by letter, with a null bib. A clock impulse without a 
 
 For Live, read `live.status` before each action. Use `live.open` for a competition before its draw or open the saved run in Timing first. Stop active channels before choosing another competition with `live.open`. Reopening the event file ends the previous Live session in this window. Entry names start hidden again.
 
-Check that the panel is ready. Set addresses, the race time zone, credentials and any FIS test codex in the application. Use `live.start` for Local, Cloud or FIS. Check the address, time zone and content on the approval card. A local success records the action in this window. Check channel health and the public page separately.
+Check that the panel is ready. Set addresses, the race time zone, credentials and any FIS test codex in the application. With `live.start`, **Local** starts on this computer without an approval card when race radio is off. Starting **Local** with radio can start paid services. By default, the application asks for approval for **Local** with radio, **Cloud** and **FIS**. Check the address, time zone and content before publishing. MCP uses `run_with_approval` for all three channels. Wait for a decision only if the reply is `approval_required`. A local success records the action in this window. Check channel health and the public page separately.
 
 Local and Cloud follow the series with results, notices and selected documents. Before the draw, `live.entries` makes entry names public and `live.hide-entries` withdraws them. Use `live.refresh` to update a running channel. Stopping a channel with `live.stop` can leave its public page online. Review the session before using `live.delete` or `live.delete-all` to remove public data.
 
@@ -92,7 +92,7 @@ This setting covers replies from this window's CLI and MCP connection. Bibs, res
 
 ## Open, create, back up or close an event
 
-Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
+Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. The desktop shows “Creating event series…” while it prepares the database and reads the cached FIS list in the background. Wait for the command result before editing the new series. During a desktop race save, the status bar shows “Saving race…” and editing resumes when the save finishes. This changes only the desktop progress display and scheduling. The race commands and their arguments are unchanged. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
 
 Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while a competitor is on course, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 
@@ -108,7 +108,7 @@ Ski-Alp-Pro is a test import for advanced mode. Close Timing and the source even
 
 Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
 
-Use the preview's `basis`, file path and competition for the change. Use `import.add` for new competitors only. Use `import.apply` to update existing records. When `needsReview` is true, check the notes, matches and clears before setting `reviewed` to true. A changed file or event invalidates the preview, including while approval is pending.
+Use the preview's `basis`, file path and competition for the change. Use `import.add` for new competitors only. Use `import.apply` to update existing records. A Points update skips the desktop approval card when all rows match, no entry or bib is supplied, no other field changes and the preview has no warnings, notes or clears. Keep using `run_with_approval` in MCP. When `needsReview` is true, check the notes, matches and clears before setting `reviewed` to true. A changed file or event invalidates the preview, including while approval is pending.
 
 ## Start lists
 
@@ -134,13 +134,13 @@ To edit an unlocked list, use its ID, competition, run and `startlists.show` bas
 
 Use `devices.list` to see the saved roles, available serial ports and USB choices. The clock status shows the desired and actual run, pending switches, unsaved input, connection state and recovery action for A, B and each hand clock. A read never connects a device. For an ALGE Results role, `devices.fetch` uses that role's saved account. Read its reply with `lookups.show`. Enter passwords only in the application.
 
-To change devices, stop all clocks, finish device reads and leave the device editor. Use the basis from `devices.list` and pass the **complete** set of roles to `devices.configure` as a JSON string in `assignments`. Omitting an optional role removes it. Omitted warning limits keep their saved values. For example, to train with a simulator and one intermediate, use
+To change devices, stop all clocks, finish device reads and leave the device editor. A hidden equipment draft does not block device setup. OpenSkiTime keeps edited rows unchanged and names any skipped serial updates in Settings → Timing report. Save active equipment edits first. If a timer row changes during USB identification, check the change and retry. Use the basis from `devices.list` and pass the **complete** set of roles to `devices.configure` as a JSON string in `assignments`. Omitting an optional role removes it. Omitted warning limits keep their saved values. For example, to train with a simulator and one intermediate, use
 
 ```json
 [{"role":"Start","source":"Simulator","channel":0},{"role":"Finish","source":"Simulator","channel":1},{"role":"i1","source":"Simulator","channel":2}]
 ```
 
-Channels range from 0 to 8. For Timy USB, omit `usbId` for the first available device or use a listed ID. For MT1 serial, use the COM port and baud rate. An ALGE Results assignment uses `accountFrom` with a saved role name and `deviceId` with the selected MT1 ID. A replay uses an absolute local path to a growing ALGE ASCII file with extension `.txt`, `.alge`, `.csv` or `.log`. The [device settings](settings.md) rules for shared devices, independent clocks and training sources apply.
+Channels range from 0 to 8. For Timy USB, pass a listed `usbId` to choose a specific clock. The application asks the Timys for their numbers and firmware before saving. It replaces a port with the hardware ID when the clocks can be told apart. Check the saved assignments with `devices.list` and the printed numbers with `report.settings`. Changing devices updates local preferences without saving a timing report in the event file. Omit `usbId` for automatic selection, which leaves report serial numbers unchanged. For MT1 serial, use the COM port and baud rate. An ALGE Results assignment uses `accountFrom` with a saved role name and `deviceId` with the selected MT1 ID. A replay uses an absolute local path to a growing ALGE ASCII file with extension `.txt`, `.alge`, `.csv` or `.log`. The [device settings](settings.md) rules for shared devices, independent clocks and training sources apply.
 
 ### Run a race
 
@@ -250,10 +250,10 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/FIS competition save` | Save the competition returned by FIS | `fis.save` | Change | ControlChangeTests |
 | `UI/Registration changes` | Accept reviewed registration changes | `fissi.apply` | Approval | ControlChangeTests |
 | `UI/Competitor context menu` | Add competitors or change participation | `competitors.save` | Change | ControlChangeTests |
-| `UI/Competitor paste` | Apply a reviewed table to existing rows | `import.apply` | Approval | ControlChangeTests |
+| `UI/Competitor paste` | Apply a reviewed table to existing rows (unambiguous points-only updates skip the card) | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor deletion` | Remove a selected competitor and their entries | `competitors.remove` | Approval | ControlChangeTests |
 | `UI/Import preview` | Review matches, blanks, entries and explicit clears | `import.preview` | Read | ControlReadTests |
-| `UI/Apply import` | Apply an accepted preview including changes to saved competitors | `import.apply` | Approval | ControlChangeTests |
+| `UI/Apply import` | Apply an accepted preview to saved competitors (unambiguous points-only updates skip the card) | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor grid` | Edit a row and recalculate its category | `competitors.save` | Change | ControlChangeTests |
 | `UI/Competitor late entry` | Add a late entry to an existing start list | `timing.late-entry` | Change | ControlChangeTests |
 | `UI/Race information dialog` | Edit a run's start, course, setter and weather | `raceinfo.run` | Change | ControlChangeTests |
@@ -270,7 +270,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/Timing context menu` | Change classification, enter a time or calculate an EET | `timing.classify` | Change | ControlChangeTests |
 | `UI/Forerunner dialog` | Reorder forerunners by dragging | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `UI/Timing keyboard shortcuts` | Arm bibs, hold, resume and assign times | `timing.expect` | Change | DesktopWorkflowTests |
-| `UI/Timing settings` | Edit device connections, roles, channels and replay file | `devices.configure` | Change | DesktopWorkflowTests |
+| `UI/Timing settings` | Edit device connections, roles, channels and replay file, identify Timys and fill serial numbers on unedited report rows | `devices.configure` | Change | DesktopWorkflowTests |
 | `UI/Result review dialog` | Create or reuse the current results XML | `results.create` | Change | ControlChangeTests |
 | `UI/Replace results XML` | Replace a reviewed XML file | `results.replace` | Approval | ControlChangeTests |
 | `UI/Test results XML` | Submit a validation or simulation | `results.test` | Change | ControlChangeTests |
@@ -304,7 +304,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `LiveTimingChannel.DeleteAllDataCommand` | Delete all data | `live.delete-all` | Approval | ControlChangeTests |
 | `LiveTimingChannel.DeleteCommand` | Delete | `live.delete` | Approval | ControlChangeTests |
 | `LiveTimingChannel.RefreshCommand` | Refresh | `live.refresh` | Change | ControlChangeTests |
-| `LiveTimingChannel.StartCommand` | Start | `live.start` | Approval | ControlChangeTests |
+| `LiveTimingChannel.StartCommand` | Start Local directly with radio off. Other starts ask by default | `live.start` | Approval | ControlChangeTests |
 | `LiveTimingChannel.StopCommand` | Stop | `live.stop` | Change | ControlChangeTests |
 | `TimingReportViewModel.AcceptReportImageMatchesCommand` | Accept report image matches | `report.apply` | Change | ControlChangeTests |
 | `TimingSettingsViewModel.AddBackupClockCommand` | Add backup clock | `devices.configure` | Change | DesktopWorkflowTests |
@@ -502,7 +502,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `CompetitorsViewModel.UpdateCategoriesCommand` | Recalculate categories from saved rules and competitor details | `competitors.find` | Read | ControlReadTests |
 | `CompetitorsViewModel.UpdateFromFissiApiCommand` | Update from FISSI API | `fissi.preview` | Change | ControlChangeTests |
 | `SeriesViewModel.UseSeriesCalendarEventCommand` | Use series calendar event | `fis.apply` | Approval | ControlChangeTests |
-| `PanelViewModel.ControlCommand` | Control | `live.start` | Approval | ControlChangeTests |
+| `PanelViewModel.ControlCommand` | Start Local directly with radio off. Other starts ask by default | `live.start` | Approval | ControlChangeTests |
 | `PanelViewModel.CopyUrlCommand` | Copy url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.OpenUrlCommand` | Open url | Excluded because local presentation or clipboard only | — | — |
 | `PanelViewModel.RequestAnnouncementsCommand` | Request announcements | `announcements.list` | Read | ControlReadTests |

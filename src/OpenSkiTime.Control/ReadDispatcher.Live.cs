@@ -171,7 +171,9 @@ public sealed partial class ReadDispatcher
         }
         else if (action is LiveAction.Delete or LiveAction.DeleteAll)
         { scope += $"\nRemove session {destination.Session} with all results and documents."; }
-        return Plan($"{action} · {args.Text("channel")}", scope, new(race.Id, new(panel, action, kind)));
+        var plan = Plan($"{action} · {args.Text("channel")}", scope, new(race.Id, new(panel, action, kind)));
+        // Local is restricted to loopback HTTP. Starting commentary can also start paid external services.
+        return start && kind == PublisherKind.Local && !panel.Radio.LocalEnabled ? plan with { Risk = RiskClass.Change } : plan;
 
         PreparedChange Plan(string title, string preview, LiveWork work) =>
             new(target, command.Risk, title, preview, ReadQuery.Digest(new { basis, command.Name, work.Instruction }),

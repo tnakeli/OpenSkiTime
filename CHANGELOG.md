@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-28
+## [0.8.0] - 2026-12-29
 
 This version uses live protocol 2.
 
@@ -22,7 +22,8 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 - **Choose a window before reading a race.** When several windows are open, MCP asks for the intended instance ID.
 - **Check a local connection with `openskitime doctor`.** Verify the desktop version and access level without printing race data or opening an event.
 - **See which AI permissions are on.** In Settings → AI control, checkboxes show access, pseudonyms and optional approvals. Codex and Claude Code use the CLI by default. You can opt into MCP. Claude Desktop uses the MCP extension.
-- **Manage Live from local tools.** Review the destination, FIS codex and radio budget in OpenSkiTime. Start or stop channels, manage pre-draw entry names and announcements, and withdraw public sessions. Server addresses and credentials remain under operator control.
+- **Update points without an extra confirmation.** CLI and MCP imports skip the approval card when only points change and every competitor matches without a warning, a clear or an entry or bib assignment.
+- **Manage Live from local tools.** Local starts without an approval prompt when race radio is off. Local with radio, Cloud and FIS still ask by default. Review the destination, FIS codex and radio budget in OpenSkiTime. Start or stop channels, manage pre-draw entry names and announcements, and withdraw public sessions. Server addresses and credentials remain under operator control.
 - **Use PDF Factory from local tools.** Preview and save print settings, create race reports, print forerunner and EET sheets, and manage custom documents. By default, replacing an existing PDF or selecting a document for Live requires approval in OpenSkiTime.
 - **Read race data from local tools.** Turn on read access in Settings → AI control to let a command line or an MCP client ask the running application about start lists, times, results and the audit trail. Access starts off. Results during a run are provisional. A client can send personal race data to its provider, so check its privacy settings before connecting.
 - **Control changes separately from reads.** In Settings → AI control, choose whether local tools can edit saved data. Review irreversible actions in the application. An approval expires after ten minutes and applies only to the change shown.
@@ -44,6 +45,10 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Fixed
 
+- An unsaved timing report row in a hidden tab no longer blocks Timy setup through CLI or MCP. The edited row stays intact and OpenSkiTime identifies any serial number to check.
+- The window stays responsive while creating an event series or saving a race. The status bar shows progress while the application saves the file and loads the cached FIS points list in the background.
+- Choosing a Timy through the CLI or MCP now updates its serial number, firmware and timing report equipment without opening Settings.
+- In **Competitors**, the yellow **POINTS** highlight now clears when an approved import saves the points.
 - After midnight, the backup monitor, hand comparison and timing report match clocks that assigned the same impulse to neighbouring days. Ambiguous readings still need review.
 - Choosing another FIS season, timing device or report model keeps the clicked value even when an old choice is no longer available.
 - Online backups now wait for a brief database recovery lock before copying the series during capture.

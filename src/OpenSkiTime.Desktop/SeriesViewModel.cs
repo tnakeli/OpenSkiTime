@@ -48,7 +48,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     [RelayCommand]
     private async Task NewSeriesAsync()
     {
-        if (await Views.Navigation.ConfirmLeavingTimingAsync()) { StartNewSeries(); }
+        if (CanChangeWorkspace && await Views.Navigation.ConfirmLeavingTimingAsync() && CanChangeWorkspace) { StartNewSeries(); }
     }
 
     private void StartNewSeries()
@@ -95,15 +95,48 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
             if (path is null) { return; }
             if (workspace.IsOpen && !await Views.Window.FinishOpenSeriesAsync()) { return; }
             // Every season starts with its age classes; the rules can be changed or replaced in Competitors.
-            var previous = CurrentSeries;
             var create = Views.Timing.Command();
-            var details = await workspace.CreateSeasonAsync(path, values, PendingCalendarCompetitions, create);
-            Views.Window.RecordFileChange(previous, details, create);
-            await ShowCreatedSeriesAsync(details);
+            var races = PendingCalendarCompetitions?.ToArray();
+            await CreateAndShowSeriesAsync(async () => await workspace.CreateSeasonAsync(path, values, races, create), create);
         });
     }
 
-    internal async Task ShowCreatedSeriesAsync(SeriesDetails details)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
+    [NotifyPropertyChangedFor(nameof(IsSaving))]
+    private bool _isSavingNewSeries;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
+    [NotifyPropertyChangedFor(nameof(IsSaving))]
+    private bool _isSavingCompetition;
+
+    public bool IsSaving => IsSavingNewSeries || IsSavingCompetition;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
+    private bool _isOpeningSeries;
+
+    public bool CanChangeWorkspace => !IsSaving && !IsOpeningSeries && !Views.Control.ChangingEventFromClient;
+
+    internal async Task CreateAndShowSeriesAsync(Func<Task<SeriesDetails?>> create, CommandContext? desktopCommand = null)
+    {
+        var previous = CurrentSeries;
+        IsSavingNewSeries = true;
+        try
+        {
+            // The local FIS archive is independent of the new database. Read both before
+            // populating the views, which need the points list for the first race.
+            var creation = Task.Run(create);
+            await Task.WhenAll(creation, Views.Competitors.LoadCachedListAsync());
+            var details = await creation ?? throw new SeriesFileException("No event series was created.");
+            if (desktopCommand is not null) { Views.Window.RecordFileChange(previous, details, desktopCommand); }
+            await ShowCreatedSeriesAsync(details);
+        }
+        finally { IsSavingNewSeries = false; }
+    }
+
+    private async Task ShowCreatedSeriesAsync(SeriesDetails details)
     {
         Views.Window.FileLabel = workspace.FilePath ?? Views.Window.FileLabel;
         var (backupReady, previousBackupFinished) = Views.Window.ChangeSeriesBackup(newlyCreated: true);
@@ -147,6 +180,13 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     }
 
     private async Task OpenPathAsync(string path)
+    {
+        IsOpeningSeries = true;
+        try { await OpenAndShowSeriesAsync(path); }
+        finally { IsOpeningSeries = false; }
+    }
+
+    private async Task OpenAndShowSeriesAsync(string path)
     {
         if (workspace.IsOpen && !await Views.Window.FinishOpenSeriesAsync()) { return; }
         await Views.Timing.TimingListeningTask;
@@ -258,6 +298,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     [RelayCommand]
     private async Task BackupAsync()
     {
+        if (!CanChangeWorkspace) { return; }
         await Views.Window.GuardAsync(async () =>
         {
             Views.Competitors.EnsureDeskClean();

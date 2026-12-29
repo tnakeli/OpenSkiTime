@@ -75,7 +75,8 @@ public sealed partial class CompetitionsViewModel
             { throw new DomainValidationException("Enter the FIS season year first."); }
             var data = await new FisRaceInformationClient(Views.RaceSetup.InformationHttp).GetCompetitionAsync(season, codex,
                 Views.Competitors.FisStore.ReadApiKey() ?? "", DateOnly.FromDateTime(DateTime.UtcNow));
-            if (workspace.FilePath != path || EditingCompetitionId != id || CompetitionFisCode.Trim() != codex || CompetitionSeason != seasonText)
+            if (!Views.Series.CanChangeWorkspace || Views.Window.ChangingSeriesFile || workspace.FilePath != path ||
+                EditingCompetitionId != id || CompetitionFisCode.Trim() != codex || CompetitionSeason != seasonText)
             { return; }
             var draft = new CompetitionValues(CompetitionName, CompetitionShortLabel, data.Competition.Date, CompetitionDiscipline,
                 RaceType.Fis, CompetitionRunCount, SavedIntermediateCount(), codex, CompetitionCourseName,

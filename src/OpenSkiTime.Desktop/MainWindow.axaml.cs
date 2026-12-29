@@ -170,7 +170,12 @@ public partial class MainWindow : Window
         {
             var tab = i;
             var item = new MenuItem { Header = SettingsTabs[i] };
-            item.Click += (_, _) => { vm.Settings.SelectedSettingsTab = tab; vm.Navigation.ShowSettingsCommand.Execute(null); };
+            item.Click += (_, _) =>
+            {
+                if (!vm.Series.CanChangeWorkspace) { return; }
+                vm.Settings.SelectedSettingsTab = tab;
+                vm.Navigation.ShowSettingsCommand.Execute(null);
+            };
             settings.Items.Add(item);
         }
         this.FindControl<DropDownButton>("SettingsMenuButton")!.Flyout = settings;
@@ -252,6 +257,7 @@ public partial class MainWindow : Window
     {
         if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Draw.IsDrawBusy) { return; }
         await vm.Draw.RefreshDrawMenuCommand.ExecuteAsync(null);
+        if (!vm.Series.CanChangeWorkspace) { return; }
         if (vm.Navigation.ActiveRaceDestination is { } selected
             && vm.Draw.DrawMenu.Any(c => c.Competition.Id == selected.Competition.Id && c.Runs.Contains(selected.Run)))
         { await vm.Draw.OpenDrawRunCommand.ExecuteAsync(selected); }
@@ -313,6 +319,7 @@ public partial class MainWindow : Window
     {
         if (sender is not Button button || DataContext is not DesktopViewModels vm || vm.Timing.IsTimingBusy) { return; }
         await vm.Timing.RefreshTimingMenuCommand.ExecuteAsync(null);
+        if (!vm.Series.CanChangeWorkspace) { return; }
         if (vm.Navigation.ActiveRaceDestination is { } selected
             && vm.Timing.TimingMenu.Any(c => c.Competition.Id == selected.Competition.Id && c.Runs.Contains(selected.Run)))
         { await vm.Timing.OpenTimingRunCommand.ExecuteAsync(selected); }
@@ -342,6 +349,7 @@ public partial class MainWindow : Window
 
     private static void ShowRaceMenu(Button button, MenuFlyout menu, MenuItem? activeItem)
     {
+        if (!button.IsEffectivelyEnabled) { return; }
         button.Flyout = menu;
         menu.ShowAt(button);
         if (activeItem is not null)
@@ -350,6 +358,14 @@ public partial class MainWindow : Window
 
     private void OnGridViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SeriesViewModel.CanChangeWorkspace) && _gridViewModel?.Series.CanChangeWorkspace == false)
+        {
+            // Flyouts live in separate popups. Disabling their buttons alone can leave a stale race selectable.
+            foreach (var button in this.GetVisualDescendants().OfType<Button>().Where(b => b.Flyout?.IsOpen == true).ToArray())
+            {
+                button.Flyout?.Hide();
+            }
+        }
         if (e.PropertyName == nameof(SeriesViewModel.CalendarFiltersVersion)) { UpdateCalendarHeaders(); }
         if (e.PropertyName == nameof(ClientControl.Approval) && _gridViewModel?.Control.Approval is not null &&
             !IsActive && OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND" } window)
@@ -536,7 +552,7 @@ public partial class MainWindow : Window
     private void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
         // Grid shortcuts (paste, copy, delete) act only while the competitor grid is shown.
-        if (DataContext is not DesktopViewModels vm || !vm.Navigation.IsCompetitorsSection
+        if (DataContext is not DesktopViewModels vm || !vm.Series.CanChangeWorkspace || !vm.Navigation.IsCompetitorsSection
             || this.FindControl<DataGrid>("CompetitorGrid") is not { } grid) { return; }
         if (e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()) { return; }
         // An alias selection belongs to its text control. Never replace it with a real competitor row.
@@ -631,7 +647,7 @@ public partial class MainWindow : Window
     private void OnGridTextInput(object? sender, TextInputEventArgs e)
     {
         if (this.FindControl<DataGrid>("CompetitorGrid") is not { } grid
-            || DataContext is not DesktopViewModels { Navigation.IsCompetitorsSection: true }
+            || DataContext is not DesktopViewModels { Navigation.IsCompetitorsSection: true, Series.CanChangeWorkspace: true }
             || !IsInsideGrid(e.Source, grid) || e.Source is TextBox or ComboBox
             || e.Source is Visual headerSource && headerSource.GetVisualAncestors().OfType<DataGridColumnHeader>().Any()
             || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) { return; }
@@ -639,6 +655,7 @@ public partial class MainWindow : Window
         var typed = e.Text;
         Dispatcher.UIThread.Post(() =>
         {
+            if (!grid.IsEffectivelyEnabled || !grid.IsEffectivelyVisible) { return; }
             var editor = grid.GetVisualDescendants().OfType<TextBox>()
                 .FirstOrDefault(x => x.IsVisible && ReferenceEquals(x.DataContext, grid.SelectedItem));
             if (editor is not null)

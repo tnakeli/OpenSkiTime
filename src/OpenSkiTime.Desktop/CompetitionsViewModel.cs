@@ -76,7 +76,7 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
     [RelayCommand]
     internal void NewCompetition()
     {
-        if (!Views.Series.CanEditCompetitions) { return; }
+        if (!Views.Series.CanEditCompetitions || Views.Series.IsSavingCompetition) { return; }
         Views.RaceSetup.SelectedCompetitionsTab = 0; // where the new competition is entered
         SaveCourseToAllRaces = false;
         SaveTdToAllRaces = false;
@@ -103,7 +103,14 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
 
     private async Task SaveCompetitionCoreAsync(bool shareCourse, bool shareTd = false)
     {
-        await Views.Window.GuardAsync(async () =>
+        if (!Views.Series.CanChangeWorkspace || Views.Window.ChangingSeriesFile) { return; }
+        Views.Series.IsSavingCompetition = true;
+        try { await SaveDraftAsync(shareCourse, shareTd); }
+        finally { Views.Series.IsSavingCompetition = false; }
+    }
+
+    private Task SaveDraftAsync(bool shareCourse, bool shareTd)
+        => Views.Window.GuardAsync(async () =>
         {
             Views.Competitors.EnsureDeskClean();
             if (!await Views.RaceSetup.FlushRaceInformationAsync() || !await Views.TimingReport.FlushTimingReportAsync()) { return; }
@@ -111,8 +118,9 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
             var current = await Views.Edits.CheckedSeriesAsync(duringCapture: workspace.Timing?.IsActive == true);
             var values = (DraftCompetition() with { IntermediateCount = current.Competitions
                 .FirstOrDefault(c => c.Id == EditingCompetitionId)?.Values.IntermediateCount ?? 0 }).Validated();
-            var details = await workspace.SaveCompetitionAsync(EditingCompetitionId, values, current.Revision, shareCourse, shareTd, Views.Timing.Command());
             var id = EditingCompetitionId;
+            var command = Views.Timing.Command();
+            var details = await Task.Run(() => workspace.SaveCompetitionAsync(id, values, current.Revision, shareCourse, shareTd, command));
             if (shareCourse || shareTd) { Views.RaceSetup.InvalidateCompetitionInformation(details.Competitions.Select(c => c.Id)); }
             else if (id is { } savedId) { Views.RaceSetup.InvalidateCompetitionInformation([savedId]); }
             Views.Series.Apply(details);
@@ -130,7 +138,6 @@ public sealed partial class CompetitionsViewModel(DesktopViewModels views, Serie
                 _ => "Competition saved."
             });
         });
-    }
 
     [RelayCommand]
     private async Task RemoveCompetitionAsync()

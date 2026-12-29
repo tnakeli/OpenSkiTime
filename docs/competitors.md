@@ -22,7 +22,7 @@ A new event series starts with the age classes of its season, one for girls (N) 
 
 ## Points
 
-The **POINTS** column holds one points value for every discipline. Type it in the grid, or paste a `Points` column from Excel (blank cells keep the saved value, `~` clears it; the import preview marks changed points). A competitor with a Points value is ordered by it in every discipline; without one the draw uses the FIS points of the race discipline. Update from FIS list keeps typed Points. Points are saved with the competitor in the series file, so every race of a series uses the same values.
+The **POINTS** column holds one points value for every discipline. Type it in the grid, or paste a `Points` column from Excel (blank cells keep the saved value, `~` clears it; the import preview marks changed points). A competitor with a Points value is ordered by it in every discipline; without one the draw uses the FIS points of the race discipline. Update from FIS list keeps typed Points. Points are saved with the competitor in the series file, so every race of a series uses the same values. A yellow **POINTS** cell marks an unsaved change. The highlight clears as soon as the saved points appear. CLI and MCP imports skip the approval card when every row matches an existing competitor, only points change, no entries or bibs are supplied and nothing needs review.
 
 ## FIS list updates and points
 
