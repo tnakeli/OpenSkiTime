@@ -46,7 +46,7 @@ public sealed partial class TimingView
                 created.DataContext = null;
                 if (vm is not null) { closedByOperator(vm); }
             };
-            _ = created.ShowDialog(owner);
+            _ = DesktopFailures.ObserveAsync(created.ShowDialog(owner));
             return created;
         }
         if (!open && dialog is not null)

@@ -172,7 +172,7 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         if (!value) { return; }
         LoadTimingClassificationEditor(SelectedTimingRow);
         OnResultEditorTargetChanged();
-        if (TimingResultTab == 2) { _ = LoadEetAsync(); }
+        if (TimingResultTab == 2) { _ = DesktopFailures.ObserveAsync(LoadEetAsync()); }
     }
 
     private void LoadTimingClassificationEditor(TimingGridRow? row)
@@ -393,7 +393,7 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
         ConfigureTimingCheckpoints();
         RefreshTiming();
         Views.TimingSettings.ListTimingDevices();
-        _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => { RefreshTiming(); RetryTimingStart(); });
+        _timingTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, DesktopFailures.TimerTick(() => { RefreshTiming(); RetryTimingStart(); }));
         _timingTimer.Start();
         NotifyTiming();
         Views.Window.SetStatus("Timing changes save automatically. Original device data and correction history are retained.");

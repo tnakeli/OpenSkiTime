@@ -41,7 +41,7 @@ public sealed partial class TimingReportViewModel
         IsReportSendConfirmationOpen = false;
         ShowReportSubmission(value);
         RefreshReportXmlInfo();
-        _ = LoadReportSubmissionAsync(value);
+        _ = DesktopFailures.ObserveAsync(LoadReportSubmissionAsync(value));
     }
 
     // The answers FIS gave to this XML revision: from this session, or read back from the event file.

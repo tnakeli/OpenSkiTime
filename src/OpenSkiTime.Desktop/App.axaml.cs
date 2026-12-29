@@ -12,6 +12,7 @@ public sealed class App : Avalonia.Application, IDisposable
     private SeriesWorkspace? _workspace;
     private DesktopViewModels? _viewModel;
     private UpdateRestart? _updateRestart;
+    internal static DesktopFailures? Failures { get; set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -24,7 +25,7 @@ public sealed class App : Avalonia.Application, IDisposable
             {
                 _updateRestart = new UpdateRestart(UpdateClient.UpdatesDirectory, ProductInfo.Version,
                     WindowsInstallerVerifier.Verify, StartInstaller);
-                _ = Task.Run(() => UpdateDownloader.CleanStaleFiles(UpdateClient.UpdatesDirectory, DateTimeOffset.UtcNow));
+                _ = DesktopFailures.ObserveAsync(Task.Run(() => UpdateDownloader.CleanStaleFiles(UpdateClient.UpdatesDirectory, DateTimeOffset.UtcNow)));
             }
 
             _workspace = new SeriesWorkspace(new SqliteSeriesFileStore(new Devices.AlgeDecoderFactory()), new Devices.AlgeDecoderFactory());
@@ -48,6 +49,7 @@ public sealed class App : Avalonia.Application, IDisposable
             }
             window.DataContext = _viewModel;
             desktop.MainWindow = window;
+            Failures?.Attach(_viewModel, _workspace);
             desktop.Exit += OnExit;
         }
 
@@ -103,5 +105,7 @@ public sealed class App : Avalonia.Application, IDisposable
             _workspace.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _workspace = null;
         }
+        Failures?.Dispose();
+        Failures = null;
     }
 }

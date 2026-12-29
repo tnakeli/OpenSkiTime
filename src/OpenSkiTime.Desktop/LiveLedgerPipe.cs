@@ -16,7 +16,7 @@ internal sealed class LiveLedgerPipe(SeriesWorkspace workspace, string filePath)
     public void Start()
     {
         var ct = _stop.Token;
-        _ = Task.Run(() => ServeAsync(ct), ct);
+        _ = DesktopFailures.ObserveAsync(Task.Run(() => ServeAsync(ct), ct));
     }
 
     private async Task ServeAsync(CancellationToken ct)

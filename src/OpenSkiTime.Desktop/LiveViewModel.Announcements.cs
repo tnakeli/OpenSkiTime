@@ -48,7 +48,7 @@ public sealed partial class LiveViewModel
         var opened = requests > _panelAnnouncementRequests;
         _panelAnnouncementRequests = requests;
         if (!opened) { return; }
-        if (PanelAnnouncementCompetition() is not null) { _ = OpenAnnouncementsAsync(PanelAnnouncementCompetition, activate: true); }
+        if (PanelAnnouncementCompetition() is not null) { _ = DesktopFailures.ObserveAsync(OpenAnnouncementsAsync(PanelAnnouncementCompetition, activate: true)); }
         // The status bar, not LiveTimingError: the panel's own error replaces that on every status line.
         else { Views.Window.SetStatus("Start Local, Cloud or post-draw FIS live timing for this competition to manage announcements.", error: true); }
     }
@@ -87,7 +87,7 @@ public sealed partial class LiveViewModel
                 var dialog = new AnnouncementDialog(this, id, active);
                 _announcementDialog = dialog;
                 dialog.Closed += (_, _) => { if (ReferenceEquals(_announcementDialog, dialog)) { _announcementDialog = null; } };
-                _ = dialog.ShowDialog(owner);
+                _ = DesktopFailures.ObserveAsync(dialog.ShowDialog(owner));
             }
         });
     }

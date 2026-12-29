@@ -62,7 +62,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
         if (Views.Navigation.IsResultsSection && !_selectingResultsCompetition)
         {
             if (value is not null) { Views.Navigation.SelectCompetition(value); }
-            _ = LoadResultsAsync();
+            _ = DesktopFailures.ObserveAsync(LoadResultsAsync());
         }
         else if (value is not null && !workspace.IsOpen)
         {

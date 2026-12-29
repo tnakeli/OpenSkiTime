@@ -162,9 +162,9 @@
       <StackPanel Spacing="{DynamicResource FormGap}">
        <Grid Classes="cardHeader"><TextBlock Text="Connections" Classes="cardTitle"/></Grid>
        <local:FormRow>
-        <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="CONNECTION A" Classes="fieldLabel"/><ComboBox ItemsSource="{Binding ReportConnectionModes}" SelectedItem="{Binding ReportDefaultConnectionA}"/></StackPanel>
-        <StackPanel Grid.Column="2" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="CONNECTION B" Classes="fieldLabel"/><ComboBox ItemsSource="{Binding ReportConnectionModes}" SelectedItem="{Binding ReportDefaultConnectionB}"/></StackPanel>
-        <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="VOICE" Classes="fieldLabel"/><ComboBox ItemsSource="{Binding ReportConnectionModes}" SelectedItem="{Binding ReportDefaultVoice}"/></StackPanel>
+        <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="CONNECTION A" Classes="fieldLabel"/><ComboBox Name="ReportDefaultConnectionAPicker" ItemsSource="{Binding ReportConnectionModes}" SelectedItem="{Binding ReportDefaultConnectionA}"/></StackPanel>
+        <StackPanel Grid.Column="2" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="CONNECTION B" Classes="fieldLabel"/><ComboBox Name="ReportDefaultConnectionBPicker" ItemsSource="{Binding ReportConnectionModes}" SelectedItem="{Binding ReportDefaultConnectionB}"/></StackPanel>
+        <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="VOICE" Classes="fieldLabel"/><ComboBox Name="ReportDefaultVoicePicker" ItemsSource="{Binding ReportConnectionModes}" SelectedItem="{Binding ReportDefaultVoice}"/></StackPanel>
        </local:FormRow>
        <TextBlock Text="Results software: OpenSkiTime. The version is filled automatically." Classes="supportingText"/>
       </StackPanel>

@@ -65,7 +65,7 @@ public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWo
     // Organization opens for the competition selected in the list beside it.
     partial void OnSelectedCompetitionsTabChanged(int value)
     {
-        if (IsOrganizationTab && Views.Navigation.IsCompetitionsSection) { _ = LoadSetupCompetitionAsync(Views.Competitions.SelectedCompetition ?? SetupCompetitionToShow()); }
+        if (IsOrganizationTab && Views.Navigation.IsCompetitionsSection) { _ = DesktopFailures.ObserveAsync(LoadSetupCompetitionAsync(Views.Competitions.SelectedCompetition ?? SetupCompetitionToShow())); }
     }
 
     // Unchecking before the pending save has run takes the choice back from that save too.
@@ -80,7 +80,7 @@ public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWo
     {
         OnPropertyChanged(nameof(IsSetupCompetitionFis));
         if (_settingSetupCompetition || newValue is null || oldValue?.Id == newValue.Id) { return; }
-        _ = ChangeSetupCompetitionAsync(oldValue, newValue);
+        _ = DesktopFailures.ObserveAsync(ChangeSetupCompetitionAsync(oldValue, newValue));
     }
 
     private async Task ChangeSetupCompetitionAsync(CompetitionDetails? previous, CompetitionDetails competition)
@@ -146,7 +146,7 @@ public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWo
         SetSetupCompetition(competition);
         OnPropertyChanged(nameof(HasSetupCompetition));
         if (competition is not null && (Views.Navigation.IsRaceSetupSection || (Views.Navigation.IsCompetitionsSection && IsOrganizationTab)))
-        { _ = LoadSetupCompetitionAsync(competition); }
+        { _ = DesktopFailures.ObserveAsync(LoadSetupCompetitionAsync(competition)); }
         else { UpdateSetupProgress(); }
     }
 

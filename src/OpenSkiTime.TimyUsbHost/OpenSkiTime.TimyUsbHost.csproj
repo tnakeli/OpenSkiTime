@@ -13,4 +13,5 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" PrivateAssets="all" />
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FailureReports.cs" Link="Diagnostics/FailureReports.cs" /></ItemGroup>
 </Project>

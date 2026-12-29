@@ -27,4 +27,5 @@
   <ItemGroup><InternalsVisibleTo Include="OpenSkiTime.Desktop.Tests" /></ItemGroup>
   <ItemGroup><AvaloniaResource Include="../../assets/icons/openskitime.ico" Link="Assets/openskitime.ico" /></ItemGroup>
   <Import Project="../../LiveTimingArtifacts.targets" />
+  <ItemGroup><Compile Include="../Shared/FailureReports.cs" Link="Diagnostics/FailureReports.cs" /></ItemGroup>
 </Project>

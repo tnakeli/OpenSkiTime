@@ -65,12 +65,12 @@
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="{DynamicResource FormGap}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
          <ItemsControl.ItemTemplate><DataTemplate>
           <local:FormRow>
-           <ComboBox Grid.Column="0" Grid.ColumnSpan="1" ItemsSource="{Binding Runs}" SelectedItem="{Binding Run}" HorizontalAlignment="Stretch"/>
+           <ComboBox Name="RunPicker" Grid.Column="0" Grid.ColumnSpan="1" ItemsSource="{Binding Runs}" SelectedItem="{Binding Run}" HorizontalAlignment="Stretch"/>
            <TextBox Grid.Column="1" Grid.ColumnSpan="1" Text="{Binding Bib}"/>
-           <ComboBox Grid.Column="2" Grid.ColumnSpan="2" ItemsSource="{Binding Reasons}" SelectedItem="{Binding Reason, Mode=OneWay}" SelectionChanged="ReplacementReason_SelectionChanged"
+           <ComboBox Name="ReasonPicker" Grid.Column="2" Grid.ColumnSpan="2" ItemsSource="{Binding Reasons}" SelectedItem="{Binding Reason, Mode=OneWay}" SelectionChanged="ReplacementReason_SelectionChanged"
                      PlaceholderText="Choose reason" HorizontalAlignment="Stretch"/>
            <TextBox Grid.Column="4" Grid.ColumnSpan="4" Text="{Binding Reason}" PlaceholderText="Reason / details"/>
-           <ComboBox Grid.Column="8" Grid.ColumnSpan="2" ItemsSource="{Binding Sources}" SelectedItem="{Binding TimeFrom}" HorizontalAlignment="Stretch"/>
+           <ComboBox Name="TimeFromPicker" Grid.Column="8" Grid.ColumnSpan="2" ItemsSource="{Binding Sources}" SelectedItem="{Binding TimeFrom}" HorizontalAlignment="Stretch"/>
            <Button Grid.Column="10" Grid.ColumnSpan="2" Content="Remove" Classes="dangerAction" Click="RemoveReplacement_Click"
                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
           </local:FormRow>

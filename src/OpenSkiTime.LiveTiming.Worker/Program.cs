@@ -6,6 +6,8 @@ using System.Threading.Channels;
 using OpenSkiTime.LiveTiming;
 using OpenSkiTime.LiveTiming.Publishing;
 
+OpenSkiTime.Diagnostics.FailureReports.Install("Publisher");
+
 if (args.Length != 2 || args[0] != "--pipe") { Console.Error.WriteLine("Worker requires a private --pipe connection."); return 2; }
 using var pipe = new NamedPipeClientStream(".", args[1], PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 using var lifetime = new CancellationTokenSource();

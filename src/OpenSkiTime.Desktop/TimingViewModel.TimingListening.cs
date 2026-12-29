@@ -228,11 +228,11 @@ public sealed partial class TimingViewModel
 
     private void StartTimingSettingsTimer()
     {
-        _timingSettingsTimer ??= new DispatcherTimer(s_settingsDelay, DispatcherPriority.Background, (_, _) =>
+        _timingSettingsTimer ??= new DispatcherTimer(s_settingsDelay, DispatcherPriority.Background, DesktopFailures.TimerTick(() =>
         {
             CommitTimingSettings();
             if (IsTimingDevicesOpen) { UpdateTimingListening(); }
-        });
+        }));
         _timingSettingsTimer.Stop();
         _timingSettingsTimer.Start();
     }
@@ -364,7 +364,7 @@ public sealed partial class TimingViewModel
         }
         _signalMonitorProblems.Clear();
         foreach (var (role, text) in _signalMonitorOpenProblems.Concat(problems)) { _signalMonitorProblems[role] = text; }
-        _signalMonitorTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => ShowSignalMonitor());
+        _signalMonitorTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, DesktopFailures.TimerTick(ShowSignalMonitor));
         _signalMonitorTimer.Start();
         ShowSignalMonitor();
     }
@@ -438,7 +438,7 @@ public sealed partial class TimingViewModel
         _timingListeningEnded = true;
         CommitTimingSettings();
         _signalMonitorTimer?.Stop();
-        foreach (var monitor in new[] { SignalMonitor, BackupSignalMonitor, HandSignalMonitor }) { _ = monitor?.DisposeAsync().AsTask(); }
+        foreach (var monitor in new[] { SignalMonitor, BackupSignalMonitor, HandSignalMonitor }) { if (monitor is not null) { _ = DesktopFailures.ObserveAsync(monitor.DisposeAsync().AsTask()); } }
         SignalMonitor = BackupSignalMonitor = HandSignalMonitor = null;
     }
 

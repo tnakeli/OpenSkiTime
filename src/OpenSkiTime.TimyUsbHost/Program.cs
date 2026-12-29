@@ -26,6 +26,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        Diagnostics.FailureReports.Install("Timy USB");
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         try
         {
             if (args.Length < 1) { throw new ArgumentException("SDK directory required."); }
@@ -90,6 +92,7 @@ internal static class Program
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             var reason = ex is TargetInvocationException invocation && invocation.InnerException != null ? invocation.InnerException : ex;
+            Diagnostics.FailureReports.Save("Timy USB", "Host stopped", reason, "", DateTimeOffset.Now);
             Emit("E", "", "Timy USB host failed (" + reason.GetType().Name + "). Check the ALGE library, native runtimes and USB driver.");
             return 1;
         }

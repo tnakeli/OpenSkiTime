@@ -78,6 +78,6 @@ Under the version line, About shows the update status (for example `Up to date Â
 
 ## Advanced mode
 
-**About > Advanced > Enable advanced mode** shows **Audit trail** immediately after **PDF Factory**. The preference is local to this user, outside event files. Audit trail inspects existing saved history and worker logs and creates local support ZIP files; it adds no logging or database schema changes. See [Audit trail and support bundles](audit-trail.md) for coverage, limits and complete-series export.
+**About > Advanced > Enable advanced mode** shows **Audit trail** immediately after **PDF Factory**. The preference is local to this user, outside event files. Audit trail inspects saved history, worker logs and local failure reports. Even with advanced mode off, an unexpected desktop shutdown shows a notice on restart with a local debug bundle option. Check clock memory for missed impulses if timing was active. See [Audit trail and support bundles](audit-trail.md) for coverage, limits and complete-series export.
 
 Advanced mode also shows **Update from Ski-Alp-Pro**, a test tool that replaces a competition of the open event series with the starters and times of a Vola Ski-Alp-Pro file. See [Update from Ski-Alp-Pro](ski-alp-pro-import.md).

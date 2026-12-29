@@ -8,7 +8,10 @@ namespace OpenSkiTime.Desktop;
 
 public sealed record DebugBundleOptions(string? SeriesPath, bool IncludeSeries, DateTimeOffset From,
     DateTimeOffset Until, string? IssueDescription = null, Guid? ExpectedSeriesId = null,
-    IReadOnlyList<SupportTimingRole>? TimingRoles = null);
+    IReadOnlyList<SupportTimingRole>? TimingRoles = null)
+{
+    internal IReadOnlyList<SupportLogEvent> ReviewedFailures { get; init; } = [];
+}
 public sealed record SupportTimingRole(TimingRoleKind Role, int Index, TimingSourceType? Source, int Channel, bool SharedConnection);
 public sealed record DebugBundleEntry(string Name, long Bytes, string Sha256);
 public sealed record DebugBundleResult(string Path, long Bytes, IReadOnlyList<string> Notices);
@@ -18,10 +21,11 @@ public sealed class DebugBundleCleanupException(IReadOnlyList<string> paths, Exc
     public IReadOnlyList<string> Paths { get; } = paths;
 }
 
-/// <summary>Local support export only. No new logging, credential-store access or network operations.</summary>
-public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDirectory = null)
+/// <summary>Local support export only. No credential-store access or network operations.</summary>
+public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDirectory = null, string? diagnostics = null)
 {
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true };
+    internal string DiagnosticsDirectory => diagnostics ?? Diagnostics.FailureReports.DirectoryPath;
 
     public async Task<DebugBundleResult> ExportAsync(string destination, DebugBundleOptions options, CancellationToken ct = default)
     {
@@ -87,12 +91,19 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
                         using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
                         await AddAsync(name, input);
                     }
-                    await TextAsync("README.txt", "OpenSkiTime support bundle. Generated locally; nothing was uploaded.\nOnly allowlisted worker-log summaries are included. Desktop trace is not persisted.\n" +
+                    await TextAsync("README.txt", "OpenSkiTime support bundle. Generated locally. Nothing was uploaded.\nDiagnostics can include reviewed failure reports and allowlisted worker events.\n" +
                         (options.IncludeSeries ? "Contains the complete saved event series with personal race data and original evidence. Share privately. ZIP is not encrypted.\n" : "Minimized diagnostics; no race file or personal record payloads included.\n"));
                     await TextAsync("environment.json", SupportDiagnostics.EnvironmentJson());
                     if (options.TimingRoles is not null) { await TextAsync("configuration-summary.json", JsonSerializer.Serialize(options.TimingRoles, s_json)); }
                     if (summary is not null) { await TextAsync("series-summary.json", JsonSerializer.Serialize(summary, s_json)); }
                     await TextAsync("diagnostics/worker-events.json", JsonSerializer.Serialize(logs, s_json));
+                    // Export only the bytes shown in the preview. Never discover new reports after consent.
+                    var index = 0;
+                    foreach (var report in options.ReviewedFailures)
+                    {
+                        if (report.At >= options.From && report.At <= options.Until && report.Details is { } details)
+                        { await TextAsync($"diagnostics/failure-{++index:D3}.txt", details); }
+                    }
                     if (!string.IsNullOrWhiteSpace(options.IssueDescription)) { await TextAsync("attachments/issue-description.txt", options.IssueDescription); }
                     if (options.IncludeSeries)
                     {

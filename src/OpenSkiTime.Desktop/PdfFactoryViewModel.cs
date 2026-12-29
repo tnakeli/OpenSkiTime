@@ -273,7 +273,7 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
         var comparableInputs = _livePdfUsesTiming ? inputs : inputs with { Snapshot = null };
         if (comparableInputs == _preparedPdfInputs) { return; }
         _nextPdfOffer = DateTimeOffset.UtcNow.AddSeconds(5);
-        _ = OfferLivePdfsAsync(inputs, panel);
+        _ = DesktopFailures.ObserveAsync(OfferLivePdfsAsync(inputs, panel));
     }
 
     private async Task OfferLivePdfsAsync(LivePdfInputs inputs, LiveTiming.Client.ControlPanelProcess panel)

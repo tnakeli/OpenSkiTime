@@ -42,7 +42,7 @@
           <local:FormRow>
             <StackPanel Grid.Column="0" Grid.ColumnSpan="8" Classes="field">
               <TextBlock Text="PLACE" Classes="fieldLabel" />
-              <ComboBox ItemsSource="{Binding WeatherPlaces}" SelectedItem="{Binding SelectedWeatherPlace}" DisplayMemberBinding="{Binding Display}" HorizontalAlignment="Stretch" />
+              <ComboBox Name="SelectedWeatherPlacePicker" ItemsSource="{Binding WeatherPlaces}" SelectedItem="{Binding SelectedWeatherPlace}" DisplayMemberBinding="{Binding Display}" HorizontalAlignment="Stretch" />
             </StackPanel>
             <Button Grid.Column="8" Grid.ColumnSpan="4" Content="Browse hours" Command="{Binding BrowseWeatherHoursCommand}" IsEnabled="{Binding !IsInformationBusy}"
                     VerticalAlignment="Bottom" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes="secondaryAction"
@@ -50,7 +50,7 @@
           </local:FormRow>
           <StackPanel Classes="field">
             <TextBlock Text="HOUR" Classes="fieldLabel" />
-            <ComboBox ItemsSource="{Binding WeatherHours}" SelectedItem="{Binding SelectedWeatherHour}" DisplayMemberBinding="{Binding Display}" HorizontalAlignment="Stretch" />
+            <ComboBox Name="SelectedWeatherHourPicker" ItemsSource="{Binding WeatherHours}" SelectedItem="{Binding SelectedWeatherHour}" DisplayMemberBinding="{Binding Display}" HorizontalAlignment="Stretch" />
           </StackPanel>
           <!-- One button per run; they wrap inside the card for competitions with many runs. -->
           <ItemsControl Name="ApplyWeatherButtons" ItemsSource="{Binding ResultsRuns}">

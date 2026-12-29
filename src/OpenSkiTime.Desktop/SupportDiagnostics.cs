@@ -2,10 +2,16 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenSkiTime.Application;
+using OpenSkiTime.Diagnostics;
 
 namespace OpenSkiTime.Desktop;
 
-public sealed record SupportLogEvent(DateTimeOffset At, string Component, string Event);
+public sealed record SupportLogEvent(DateTimeOffset At, string Component, string Event)
+{
+    internal string? Details { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Summary => $"{At:g} · {Event}";
+}
 public sealed record SupportLogResult(IReadOnlyList<SupportLogEvent> Events, int FilesRead, long OmittedLines,
     IReadOnlyList<string> Notices);
 public sealed record SupportLogFile(string Name, long Bytes)
@@ -13,10 +19,38 @@ public sealed record SupportLogFile(string Name, long Bytes)
     public override string ToString() => Name;
 }
 
-/// <summary>Reads existing worker logs. Never forwards arbitrary text, wire XML or external error messages.</summary>
+/// <summary>Reads worker events and the local failure reports that can be reviewed before export.</summary>
 public static partial class SupportDiagnostics
 {
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true };
+    internal static IReadOnlyList<SupportLogEvent> ReadFailures(string directory, DateTimeOffset from, DateTimeOffset until)
+    {
+        var result = new List<SupportLogEvent>();
+        try
+        {
+            long total = 0;
+            foreach (var file in FailureReports.Files(directory).Take(100))
+            {
+                try
+                {
+                    using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    if (stream.Length > FailureReports.MaximumBytes || (total += stream.Length) > 8 * 1024 * 1024) { continue; }
+                    var bytes = new byte[checked((int)stream.Length)];
+                    stream.ReadExactly(bytes);
+                    var text = System.Text.Encoding.UTF8.GetString(bytes);
+                    using var input = new StringReader(text);
+                    if (DateTimeOffset.TryParseExact(input.ReadLine(), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+                        && at >= from && at <= until && input.ReadLine() is { } title)
+                    {
+                        result.Add(new(at, "Failure", title) { Details = text });
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return result;
+    }
     public static string WorkerLogDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenSkiTime", "LiveTimingLogs");
     [GeneratedRegex(@"^(publisher|radio)-[0-9]+\.log(\.previous)?$", RegexOptions.CultureInvariant)]
     private static partial Regex LogFileName();
@@ -65,7 +99,7 @@ public static partial class SupportDiagnostics
     public static async Task<SupportLogResult> ReadAsync(string directory, DateTimeOffset from, DateTimeOffset until, CancellationToken ct = default)
     {
         var events = new List<SupportLogEvent>();
-        var notices = new List<string> { "Desktop trace is not persisted. Unsupported log text and wire payloads are omitted." };
+        var notices = new List<string> { "General desktop trace is not persisted. Local failure reports are reviewed separately. Unsupported log text and wire payloads are omitted." };
         long omitted = 0;
         var filesRead = 0;
         if (!Directory.Exists(directory)) { notices.Add("Worker log directory unavailable."); return new(events, 0, 0, notices); }
@@ -125,6 +159,6 @@ public static partial class SupportDiagnostics
         OS = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
         Architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
         Culture = CultureInfo.CurrentCulture.Name, UiCulture = CultureInfo.CurrentUICulture.Name, TimeZone = TimeZoneInfo.Local.Id,
-        DesktopTrace = "Not persisted", WireTraceEnabled = Environment.GetEnvironmentVariable("OST_FIS_WIRE_TRACE") == "1"
+        DesktopTrace = "General trace not persisted. Local failure reports available separately.", WireTraceEnabled = Environment.GetEnvironmentVariable("OST_FIS_WIRE_TRACE") == "1"
     }, s_json);
 }

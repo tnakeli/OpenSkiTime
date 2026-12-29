@@ -2,7 +2,17 @@
 
 Enable **Settings > About > Advanced > Enable advanced mode** to show **Audit trail** immediately after **PDF Factory**. The setting is stored in `ui-preferences.json` under `LocalDataDirectory.Path`, outside series files, together with the folded PDF Factory groups. Each is saved under a lock file (`ui-preferences.json.lock`) without overwriting the other, also from another OpenSkiTime window; `OPENSKITIME_LOCAL_DATA` redirects it. It defaults to off. A failed preference write keeps the previous setting and reports an error. Turning it off returns an active Audit trail workspace to Settings > About.
 
-The view reads what the application has saved. It adds no logging of its own, and the history is saved whether the advanced mode is on or off.
+History and local failure reports are saved whether advanced mode is on or off.
+
+## When something goes wrong
+
+An unexpected interface error leaves capture and publishing running. Check the current action and reopen the affected view. A single notice counts repeated errors. If receiving or saving is in doubt, compare the saved timestamps with the clock memory before resuming race decisions. An error report never confirms a save.
+
+After an unclean exit the next start shows the last known activity time. A power cut or a forced stop can leave only this evidence. **Create debug bundle** works from the notice without a series, network connection or advanced mode. In **Audit trail → Diagnostics**, refresh and select a failure to inspect and copy its details. A clean exit in a second window does not clear another session's marker.
+
+The desktop, Timy USB host, publisher and radio save technical failure reports in `diagnostics` under the local OpenSkiTime data folder (or `OPENSKITIME_LOCAL_DATA`). A report includes build, time, runtime, thread and stack information. The desktop adds technical view and control names, recent interactions, the series identifier and capture state. Arbitrary exception text is omitted because it can contain paths, credentials or race data. Only recognized messages are retained. For interrupted sessions, Windows event metadata is added when available and attributable to the same executable, process and time. No raw Windows event text is exported.
+
+Each report is limited to 256 KiB. Up to 100 reports, 14 days and 8 MiB are kept. Reporting is best effort if local storage is unavailable. Reports stay separate from the event series. The bundle includes reports in the selected window by default. Inspect each report in the selector or clear **Include failure reports and stacks**. Only the reviewed copies are used. Nothing is sent automatically.
 
 ## Who changed what
 
@@ -61,6 +71,7 @@ environment.json
 configuration-summary.json      # source type, role/channel and shared-connection flag
 series-summary.json             # format, revision and counts if available
 diagnostics/worker-events.json  # safe events and collection omissions
+diagnostics/failure-001.txt     # one per reviewed failure in the chosen window
 manifest.json                   # scope, limits and SHA-256 entry hashes
 ```
 
