@@ -134,7 +134,7 @@ To edit an unlocked list, use its ID, competition, run and `startlists.show` bas
 
 Use `devices.list` to see the saved roles, available serial ports and USB choices. The clock status shows the desired and actual run, pending switches, unsaved input, connection state and recovery action for A, B and each hand clock. A read never connects a device. For an ALGE Results role, `devices.fetch` uses that role's saved account. Read its reply with `lookups.show`. Enter passwords only in the application.
 
-To change devices, stop all clocks, finish device reads and leave the device editor. Use the basis from `devices.list` and pass the **complete** set of roles to `devices.configure` as a JSON string in `assignments`. Omitting an optional role removes it. Omitted warning limits keep their saved values. For example, to train with a simulator and one intermediate, use
+To change devices, stop all clocks, finish device reads and leave the device editor. A hidden equipment draft does not block device setup. OpenSkiTime keeps edited rows unchanged and names any skipped serial updates in Settings → Timing report. Save active equipment edits first. If a timer row changes during USB identification, check the change and retry. Use the basis from `devices.list` and pass the **complete** set of roles to `devices.configure` as a JSON string in `assignments`. Omitting an optional role removes it. Omitted warning limits keep their saved values. For example, to train with a simulator and one intermediate, use
 
 ```json
 [{"role":"Start","source":"Simulator","channel":0},{"role":"Finish","source":"Simulator","channel":1},{"role":"i1","source":"Simulator","channel":2}]
@@ -270,7 +270,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/Timing context menu` | Change classification, enter a time or calculate an EET | `timing.classify` | Change | ControlChangeTests |
 | `UI/Forerunner dialog` | Reorder forerunners by dragging | `raceinfo.forerunner` | Change | ControlChangeTests |
 | `UI/Timing keyboard shortcuts` | Arm bibs, hold, resume and assign times | `timing.expect` | Change | DesktopWorkflowTests |
-| `UI/Timing settings` | Edit device connections, roles, channels and replay file, identify Timys and fill report serial numbers | `devices.configure` | Change | DesktopWorkflowTests |
+| `UI/Timing settings` | Edit device connections, roles, channels and replay file, identify Timys and fill serial numbers on unedited report rows | `devices.configure` | Change | DesktopWorkflowTests |
 | `UI/Result review dialog` | Create or reuse the current results XML | `results.create` | Change | ControlChangeTests |
 | `UI/Replace results XML` | Replace a reviewed XML file | `results.replace` | Approval | ControlChangeTests |
 | `UI/Test results XML` | Submit a validation or simulation | `results.test` | Change | ControlChangeTests |

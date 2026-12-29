@@ -80,12 +80,16 @@ public sealed partial class SettingsViewModel
     private static readonly int[] s_reportTimerRows = [0, 1, 6, 7];
     internal string[] ConfiguredTimyNumbers { get; set; } = ["", "", "", ""];
 
-    internal bool HasTimerEquipmentDraft()
+    internal (int Row, TimingReportDevice Value)[] TimerEquipmentDrafts()
     {
-        if (_reportDefaults is not { } saved) { return false; }
+        if (_reportDefaults is not { } saved) { return []; }
         var devices = ReportDevices(saved);
-        return s_reportTimerRows.Any(row => ReportDefaultDevices[row].Values != devices[row]);
+        return s_reportTimerRows.Select(row => (Row: row, Value: ReportDefaultDevices[row].Values))
+            .Where(item => item.Value != devices[item.Row]).ToArray();
     }
+
+    internal bool IsReportEquipmentVisible => Views.Navigation.IsSettingsSection && SelectedSettingsTab == 2 ||
+        Views.Navigation.IsRaceSetupSection && Views.RaceSetup.HasSetupCompetition && Views.RaceSetup.SelectedRaceSetupTab == 4;
 
     // The printed number of the Timy behind each of those rows. The timer is the finish device; a start on another Timy is
     // the start timer. Empty for another source, automatic selection and a Timy whose number is not known.
@@ -123,10 +127,17 @@ public sealed partial class SettingsViewModel
         var devices = ReportDevices(saved);
         var before = s_reportTimerRows.Select(x => devices[x]).ToArray();
         var filled = new List<int>();
+        var skipped = new List<string>();
         for (var i = 0; i < s_reportTimerRows.Length; i++)
         {
             var row = s_reportTimerRows[i];
             if (ReportSerial(row, devices[row], numbers[i], ConfiguredTimyNumbers[i]) is not { } serial) { continue; }
+            // A hidden report draft belongs to the operator. Leave that row unchanged both on disk and on screen.
+            if (fromClient && ReportDefaultDevices[row].Values != devices[row])
+            {
+                skipped.Add(ReportDefaultDevices[row].Label);
+                continue;
+            }
             // A Timy that moves between A and B takes its model and homologation along.
             devices[row] = before.FirstOrDefault(x => x.Serial == serial) ?? devices[row] with { Serial = serial };
             filled.Add(row);
@@ -153,6 +164,11 @@ public sealed partial class SettingsViewModel
             { return " Timing report equipment was not updated: " + ex.Message; }
             // Only these rows: other equipment and people may be half edited.
             foreach (var row in filled) { ReportDefaultDevices[row].Load(devices[row]); }
+        }
+        if (skipped.Count != 0)
+        {
+            ReportDefaultsStatus = $"Check the serial number for {string.Join(", ", skipped)}. Unsaved equipment changes were kept.";
+            Views.Window.SetStatus(ReportDefaultsStatus);
         }
         ConfiguredTimyNumbers = numbers;
         return filled.Count == 0 ? "" : " Timing report equipment: " + string.Join(", ", filled.Select(x => ReportDefaultDevices[x].Label.Replace(" (optional)", "", StringComparison.Ordinal)

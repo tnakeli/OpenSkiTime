@@ -137,6 +137,72 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, true); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("cli")]
+    [InlineData("mcp")]
+    public async Task AiTimingCanConfigureATimyFromCompetitorsWithoutOverwritingHiddenReportEdits(string channel)
+    {
+        var root = Directory.CreateTempSubdirectory("ost-timy-report-");
+        try
+        {
+            var local = root.FullName;
+            var file = Path.Combine(local, "race.ost");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            var devices = new TimingPreferencesStore(local);
+            var reports = new TimingReportDefaultsStore(local);
+            reports.Save(new() { TimerA = new("Synthetic", "Timer", "11111111"), TimerB = new(Serial: "22222222") });
+            var catalog = new FakeDeviceCatalog
+            {
+                Serials = { [SyntheticTimyB] = "123456" },
+                Details = { [SyntheticTimyB] = ("00123456", "V24.C1") }
+            };
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new DesktopViewModels(workspace, new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" },
+                uiPreferencesStore: preferences, timingPreferencesStore: devices, deviceCatalog: catalog,
+                reportDefaultsStore: reports, timingDeviceCache: new(local), recentSeriesStore: new(local),
+                backupPreferencesStore: new(local), fisStore: new(local));
+            vm.AuditTrail.LoadUiPreferences();
+            vm.TimingSettings.LoadTimingPreferences();
+            vm.Series.Name = "Example";
+            vm.Series.Organizer = "Test";
+            vm.Series.Location = "Place";
+            await vm.Series.CreateSeriesCommand.ExecuteAsync(null);
+            await vm.Settings.ShowTimingReportSettingsCommand.ExecuteAsync(null);
+            vm.Settings.ReportDefaultDevices[1].Serial = "unsaved B";
+            await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+            await vm.Timing.TimingListeningTask;
+            Assert.True(vm.Navigation.IsCompetitorsSection);
+            await using var client = new RaceClient(local, channel);
+            await client.InitializeAsync();
+            async Task Configure(string id)
+            {
+                var read = await client.CallAsync("devices.list", new { });
+                var rows = new[] { new { role = "Start", channel = 0, source = "TimyUsb", usbId = id },
+                    new { role = "Finish", channel = 1, source = "TimyUsb", usbId = id } };
+                await client.CallAsync("devices.configure", new { request_id = Guid.NewGuid(), basis = read.Basis,
+                    assignments = JsonSerializer.Serialize(rows) });
+            }
+            await Configure(SyntheticTimyB);
+            Assert.Equal("00123456", vm.TimingSettings.TimingStartRole.TimyNumber);
+            Assert.Equal("00123456", reports.Load().TimerA.Serial);
+            Assert.Equal("22222222", reports.Load().TimerB.Serial);
+            Assert.Equal("unsaved B", vm.Settings.ReportDefaultDevices[1].Serial);
+
+            // A hidden draft on the timer being assigned must survive as well.
+            vm.Settings.ReportDefaultDevices[0].Serial = "unsaved A";
+            catalog.Details[SyntheticTimyB] = ("00987654", "V24.C2");
+            await Configure(SyntheticTimyB);
+            Assert.Equal("00987654", vm.TimingSettings.TimingStartRole.TimyNumber);
+            Assert.Equal("unsaved A", vm.Settings.ReportDefaultDevices[0].Serial);
+            Assert.Equal("unsaved B", vm.Settings.ReportDefaultDevices[1].Serial);
+            Assert.Equal("00123456", reports.Load().TimerA.Serial);
+            Assert.Contains("Timer A", vm.Settings.ReportDefaultsStatus, StringComparison.Ordinal);
+            Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage);
+        }
+        finally { root.Delete(true); }
+    }
+
     [AvaloniaFact]
     public async Task AiTimingKeepsUnsavedReportEquipmentOnTheFirstSettingsVisit()
     {

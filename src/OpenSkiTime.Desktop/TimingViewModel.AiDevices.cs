@@ -41,8 +41,6 @@ public sealed partial class TimingViewModel
         ct.ThrowIfCancellationRequested();
         Views.Control.CheckWindowForClient(change.Target, leaving: false);
         CheckDeviceEditors();
-        if (change.Settings.Assignments.Any(x => x.Connection.Source == TimingSourceType.TimyUsb) && Views.Settings.HasTimerEquipmentDraft())
-        { throw new TimingBlockedException("Finish editing the timing report equipment first."); }
         if (timingPreferencesStore is null || IsTimingBusy || OpeningTimingRun || !TimingListeningTask.IsCompleted ||
             !BackupClockTask.IsCompleted || !HandClockTask.IsCompleted || !Views.TimingSettings.TimyIdentificationTask.IsCompleted ||
             SignalMonitor is not null || BackupSignalMonitor is not null || HandSignalMonitor is not null ||
@@ -58,11 +56,20 @@ public sealed partial class TimingViewModel
     {
         IReadOnlyList<TimyUsbDeviceInfo>? timys = null;
         var request = 0;
+        (int Row, TimingReportDevice Value)[] drafts = [];
+        (int Row, TimingReportDevice Value)[] CheckReportEditor()
+        {
+            var current = Views.Settings.TimerEquipmentDrafts();
+            if (current.Length != 0 && Views.Settings.IsReportEquipmentVisible)
+            { throw new TimingBlockedException("Save the edited timer rows in the Timing report tab before changing devices."); }
+            return current;
+        }
         if (change.Settings.Assignments.Any(x => x.Connection.Source == TimingSourceType.TimyUsb))
         {
             var identification = await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 CheckDeviceChange(change, ct);
+                drafts = CheckReportEditor();
                 return Views.TimingSettings.StartClientIdentification(ct);
             }, DispatcherPriority.Normal, ct);
             request = identification.Request;
@@ -76,6 +83,8 @@ public sealed partial class TimingViewModel
             var configuration = change.Settings;
             if (timys is not null)
             {
+                if (!CheckReportEditor().SequenceEqual(drafts))
+                { throw new TimingBlockedException("Timer details changed during USB identification. Check the report equipment and retry."); }
                 configuration = Views.TimingSettings.ResolveClientTimys(request, configuration, timys);
             }
             foreach (var assignment in configuration.Assignments) { CheckClientReplay(assignment.Connection); }
