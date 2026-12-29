@@ -109,7 +109,14 @@ public sealed class SkiAlpProImportWorkflowTests : IDisposable
             await closed.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(import.IsDone);
         }
-        finally { window.Close(); }
+        finally
+        {
+            // Closing the main window records the series close in local history before the fixture can remove it.
+            var windowClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => windowClosed.TrySetResult();
+            window.Close();
+            await windowClosed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        }
     }
 
     private static void Save(Window window, string name)
