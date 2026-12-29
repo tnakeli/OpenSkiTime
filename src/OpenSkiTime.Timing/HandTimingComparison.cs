@@ -45,7 +45,7 @@ public static class HandTimingComparison
                 .GroupBy(x => x.Key, StringComparer.Ordinal).Select(g => g.First()).ToArray();
             var impulses = hand.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel == position).ToArray();
             var evidence = impulses.Select(x => new EvidenceTimestamp(x.Key, x.DeviceTicks!.Value, x.Precision, position, "")).ToArray();
-            var matches = TimingEvidenceMatching.Match(targets, evidence, PairingToleranceTicks);
+            var matches = TimingEvidenceMatching.Match(targets, evidence, PairingToleranceTicks, allowAdjacentDay: true);
             var used = new HashSet<string>(StringComparer.Ordinal);
             foreach (var match in matches)
             {
@@ -59,7 +59,7 @@ public static class HandTimingComparison
                 else
                 {
                     // No hand time near; several hand times near this A time; or its only hand time is also near another A time.
-                    var near = evidence.Where(x => Math.Abs(x.Ticks - match.Target.Ticks) <= PairingToleranceTicks).Select(x => x.Ticks).Distinct().Count();
+                    var near = evidence.Where(x => Math.Abs(TimingEvidenceMatching.Difference(x.Ticks, match.Target.Ticks, adjacent: true)) <= PairingToleranceTicks).Select(x => x.Ticks).Distinct().Count();
                     var state = near switch { 0 => HandTimingState.Missing, 1 => HandTimingState.NearSeveralA, _ => HandTimingState.Ambiguous };
                     rows.Add(new(match.Target.Bib, position, match.Target.Ticks, null, 0, null, state)
                     { ForerunnerLetter = letters.GetValueOrDefault(match.Target.Bib) });
@@ -70,7 +70,7 @@ public static class HandTimingComparison
             {
                 if (evidence.Any(x => x.Ticks == impulse.DeviceTicks && used.Contains(x.Key))) { continue; }
                 // Unpaired: no A time near; near several A times; or its only A time has other hand times near it too.
-                var nearA = targets.Count(x => Math.Abs(x.Ticks - impulse.DeviceTicks!.Value) <= PairingToleranceTicks);
+                var nearA = targets.Count(x => Math.Abs(TimingEvidenceMatching.Difference(x.Ticks, impulse.DeviceTicks!.Value, adjacent: true)) <= PairingToleranceTicks);
                 rows.Add(new(null, position, null, impulse.DeviceTicks, impulse.Precision, null,
                     nearA switch { 0 => HandTimingState.Unmatched, 1 => HandTimingState.Ambiguous, _ => HandTimingState.NearSeveralA }));
             }

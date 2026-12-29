@@ -60,10 +60,8 @@ public sealed class BackupMonitor
                 .Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is not null && x.Channel is 0 or 1)
                 .Select(x => (Channel: x.Channel!.Value, Ticks: x.DeviceTicks!.Value)).ToArray();
             // Use the same one-day window for nearby unassigned or ambiguous A readings.
-            bool Nearby(long distance) => distance <= policy.PairingToleranceTicks
-                || Math.Abs(distance - TimeSpan.TicksPerDay) <= policy.PairingToleranceTicks;
             _bOnly = b.Where(x => x.Kind == ObservationKind.Impulse && x.DeviceTicks is { } ticks && x.Channel is 0 or 1 && !matched.Contains(x.Key)
-                    && !aTimes.Any(t => t.Channel == x.Channel && Nearby(Math.Abs(t.Ticks - ticks))))
+                    && !aTimes.Any(t => t.Channel == x.Channel && Math.Abs(TimingEvidenceMatching.Difference(t.Ticks, ticks, adjacent: true)) <= policy.PairingToleranceTicks))
                 .OrderBy(x => x.DeviceTicks).ToArray();
             foreach (var item in _bOnly) { _firstSeenB.TryAdd(item.Key, now); }
             _aByKey = observations;

@@ -30,6 +30,9 @@ public sealed class BackupMonitorTests
         Assert.Equal(0L, match.DifferenceTicks);
         Assert.Equal(a[1].DeviceTicks, match.BTicks);
         Assert.Empty(match.Warning);
+        var hand = Assert.Single(HandTimingComparison.Compare(timed, [finish], [1]));
+        Assert.Equal(HandTimingState.Matched, hand.State);
+        Assert.Equal(a[1].DeviceTicks, hand.HandTicks);
 
         var bStart = a[0] with { Key = "B start", DeviceTicks = a[0].DeviceTicks + 2 * TimeSpan.TicksPerMillisecond, ClockId = finish.ClockId };
         var bFinish = finish with { DeviceTicks = finish.DeviceTicks + 5 * TimeSpan.TicksPerMillisecond };
@@ -41,6 +44,9 @@ public sealed class BackupMonitorTests
         Assert.Equal(3 * TimeSpan.TicksPerMillisecond, elapsed.DifferenceTicks);
 
         var otherDay = bFinish with { Key = "Other day", DeviceTicks = bFinish.DeviceTicks + TimeSpan.TicksPerDay };
+        var handRows = HandTimingComparison.Compare(timed, [bFinish, otherDay], [1]);
+        Assert.Equal(3, handRows.Count);
+        Assert.All(handRows, row => Assert.Equal(HandTimingState.Ambiguous, row.State));
         var ambiguous = monitor.Update(capture.Id, timed, [bStart, bFinish, otherDay], later, policy);
         Assert.Contains("ambiguous", Assert.Single(ambiguous.Warnings), StringComparison.Ordinal);
         Assert.Null(Assert.Single(ambiguous.Rows, x => x.Position == "Finish").BTicks);

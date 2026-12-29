@@ -57,7 +57,8 @@ public partial class DesktopWorkflowTests
             var row = Assert.Single(vm.TimingReport.ReportEvidence);
             var expected = date.AddDays(1).ToDateTime(new TimeOnly(0, 0, 20)).Ticks;
             Assert.Equal(expected, row.AFinishStamp!.Ticks);
-            Assert.Equal(expected, row.OriginalBFinish!.Ticks);
+            Assert.NotNull(row.OriginalBFinish);
+            Assert.Equal(expected, row.OriginalBFinish.Ticks);
             Assert.StartsWith("00:00:20.", row.BFinish, StringComparison.Ordinal);
             Assert.Null(row.BFinishIssue);
         }

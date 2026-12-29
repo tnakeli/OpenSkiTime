@@ -79,12 +79,14 @@ public static partial class TimingEvidenceMatching
         }).ToArray();
     }
 
-    private static long Difference(long value, long reference, bool adjacent)
+    internal static long Difference(long value, long reference, bool adjacent)
     {
         var delta = value - reference;
         if (!adjacent) { return delta; }
-        var alternatives = new[] { delta, delta - TimeSpan.TicksPerDay, delta + TimeSpan.TicksPerDay };
-        return alternatives.MinBy(Math.Abs);
+        // Compare only the two neighbouring days. Keep the original day on a 12-hour tie.
+        if (delta > TimeSpan.TicksPerDay / 2) { return delta - TimeSpan.TicksPerDay; }
+        if (delta < -TimeSpan.TicksPerDay / 2) { return delta + TimeSpan.TicksPerDay; }
+        return delta;
     }
 }
 

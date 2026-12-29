@@ -39,7 +39,7 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Fixed
 
-- After midnight, the backup monitor and timing report match clocks that assigned the same impulse to neighbouring days. Ambiguous readings still need review.
+- After midnight, the backup monitor, hand comparison and timing report match clocks that assigned the same impulse to neighbouring days. Ambiguous readings still need review.
 - Choosing another FIS season, timing device or report model keeps the clicked value even when an old choice is no longer available.
 - **A new event series is saved whole or not at all.** Its default categories were saved after the file had been created, so an interruption between them left a file without categories.
 - **Printing the memory of a Timy during timing no longer adds old times to the race.** The Timy sends every stored record to the computer while it prints, and they were taken for new impulses and assigned to the next competitors. OpenSkiTime now recognizes the printout and leaves the old records out, also for the B Clock and hand clocks. An impulse given while the device prints is still timed. An impulse that the device recorded during the run but the computer never received, for example because of a loose cable, is offered in Timestamps as *Unassigned impulse · from device memory* and is never assigned automatically.

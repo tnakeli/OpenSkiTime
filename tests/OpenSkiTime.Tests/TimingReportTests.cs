@@ -135,9 +135,10 @@ public sealed class TimingReportTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReportImagesAuditAndApprovedBytesSurviveBackupAndRejectStaleApproval(bool simulatedCapture)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ReportImagesAuditAndApprovedBytesSurviveBackupAndRejectStaleApproval(bool simulatedCapture, bool adjacentB)
     {
         var folder = Path.Combine(Path.GetTempPath(), "openskitime-timing-report", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -161,7 +162,8 @@ public sealed class TimingReportTests
             foreach (var role in Enum.GetValues<AuxiliaryTimingRole>())
             {
                 var source = new SimulatorTimingSource(); auxiliarySources.Add(role, source);
-                await workspace.Auxiliary!.StartAsync(list.Id, role, source, new("Synthetic auxiliary fixture", "Test " + role, date), "op");
+                var deviceDate = adjacentB && role == AuxiliaryTimingRole.B ? date.AddDays(-1) : date;
+                await workspace.Auxiliary!.StartAsync(list.Id, role, source, new("Synthetic auxiliary fixture", "Test " + role, deviceDate), "op");
             }
             var image = new TimingReportImage(Guid.NewGuid(), competition.Id, TimingReportImageRole.B, "synthetic.png", "image/png", [1, 2, 3], "12:00:00.1234", "test", DateTimeOffset.UtcNow)
                 { RunNumber = 1, DeviceLabel = "Backup" };
@@ -187,7 +189,8 @@ public sealed class TimingReportTests
             await simulator.PulseAsync(0, TimeSpan.FromHours(12).Ticks + 2 * TimeSpan.TicksPerMinute);
             foreach (var (role, source) in auxiliarySources)
             {
-                await source.PulseAsync(role == AuxiliaryTimingRole.HandFinish ? 1 : 0, TimeSpan.FromHours(12).Ticks + 2 * TimeSpan.TicksPerMinute);
+                if (adjacentB && role == AuxiliaryTimingRole.B) { await source.PulseAsync(1, new TimeOnly(12, 1).Ticks); }
+                else { await source.PulseAsync(role == AuxiliaryTimingRole.HandFinish ? 1 : 0, TimeSpan.FromHours(12).Ticks + 2 * TimeSpan.TicksPerMinute); }
             }
             await Until(() => workspace.Timing.SavedPackets == 3 && auxiliarySources.Keys.All(role => workspace.Auxiliary!.State(role).SavedPackets == 1));
             Assert.Equal(3, (await workspace.ReadTimingAsync(list.Id)).Packets.Count);
@@ -201,9 +204,17 @@ public sealed class TimingReportTests
             draft = draft with { Header = draft.Header with { Discipline = "DH" } };
             var projected = TimingReportProjection.FromTiming(data, TimingReplay.Restore(data, new AlgeDecoderFactory()));
             var backup = draft.Runs[0].First;
+            var bFinish = backup.BFinish! with { SourceReference = "manual" };
+            if (adjacentB)
+            {
+                var observations = (await workspace.Auxiliary!.ReadAsync(list.Id)).Decode(new AlgeDecoderFactory());
+                bFinish = Assert.Single(ReportEvidence.Automatic(projected, workspace.Timing.Snapshot!, observations),
+                    item => item.Role == TimingReportImageRole.B && item.Channel == 1).Stamp;
+                Assert.Equal(date.ToDateTime(new TimeOnly(12, 1)).Ticks, bFinish.Ticks);
+            }
             TimingReportBib Sample(TimingReportBib value) => value with
             {
-                BStart = backup.BStart! with { SourceReference = "manual" }, BFinish = backup.BFinish! with { SourceReference = "manual" },
+                BStart = backup.BStart! with { SourceReference = "manual" }, BFinish = bFinish,
                 HandStart = backup.HandStart! with { SourceReference = "manual" }, HandFinish = backup.HandFinish! with { SourceReference = "manual" }
             };
             projected = projected with { First = Sample(projected.First), Last = Sample(projected.Last) };
@@ -271,6 +282,16 @@ public sealed class TimingReportTests
             var foreign = projected.First.BStart! with { SourceReference = $"image:{Guid.NewGuid():D}:0:0" };
             await RejectForged(draft with { Associations = draft.Associations.Select(x => x.Role == TimingReportImageRole.B && x.Channel == 0 ? x with { Stamp = foreign } : x).ToArray(),
                 Runs = [projected with { First = projected.First with { BStart = foreign }, Last = projected.Last with { BStart = foreign } }] });
+            if (adjacentB)
+            {
+                var altered = bFinish with { Ticks = bFinish.Ticks + 1 };
+                await RejectForged(draft with
+                {
+                    Associations = draft.Associations.Select(x => x.Role == TimingReportImageRole.B && x.Channel == 1
+                        ? x with { Stamp = altered } : x).ToArray(),
+                    Runs = [projected with { First = projected.First with { BFinish = altered }, Last = projected.Last with { BFinish = altered } }]
+                });
+            }
             await RejectForged(draft with { Associations = draft.Associations.Where(x => x.Role != TimingReportImageRole.HandStart).ToArray() });
             revision = await workspace.SaveTimingReportAsync(draft, revision, "op", "Restore verified draft", DateTimeOffset.UtcNow);
             await workspace.Timing.StopAsync();
