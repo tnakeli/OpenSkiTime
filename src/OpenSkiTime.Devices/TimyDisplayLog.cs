@@ -34,13 +34,20 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
 
     private async Task WriteAsync()
     {
+        while (await _queue.Reader.WaitToReadAsync()) { await WriteBurstAsync(); }
+    }
+
+    private async Task WriteBurstAsync()
+    {
         FileStream? output = null;
         var nextCleanup = DateTimeOffset.MinValue;
         var retry = DateTimeOffset.MinValue;
+        using var idle = new CancellationTokenSource();
         try
         {
-            await foreach (var (at, time, device) in _queue.Reader.ReadAllAsync())
+            await foreach (var (at, time, device) in _queue.Reader.ReadAllAsync(idle.Token))
             {
+                idle.CancelAfter(TimeSpan.FromMinutes(1));
                 var now = _clock.GetUtcNow();
                 if (now < retry || at < now.AddDays(-14)) { continue; }
                 try
@@ -68,6 +75,7 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
                 }
             }
         }
+        catch (OperationCanceledException) when (idle.IsCancellationRequested) { }
         finally { output?.Dispose(); }
     }
 
@@ -93,11 +101,19 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
     private static void Trim(string directory, DateTimeOffset now, long budget)
     {
         if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { throw new IOException("Linked diagnostics folder."); }
-        foreach (var file in Parts(directory).OrderByDescending(x => x.LastWriteTimeUtc))
+        var files = Parts(directory).OrderBy(x => x.LastWriteTimeUtc).ToArray();
+        var total = files.Sum(file => file.Length);
+        foreach (var file in files)
         {
-            if (file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-14) || (budget -= file.Length) < 0)
-            { file.Delete(); }
+            if (file.LastWriteTimeUtc >= now.UtcDateTime.AddDays(-14) && total <= budget) { break; }
+            var length = file.Length;
+            try { file.Delete(); total -= length; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Another window may still be writing this part. Keep counting its bytes.
+            }
         }
+        if (total > budget) { throw new IOException("No space for another Timy diagnostic part."); }
     }
 
     // Only re-emit complete, typed fields. A file dropped in the diagnostics

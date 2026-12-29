@@ -389,6 +389,23 @@ public sealed class SeriesBackupServiceTests : IDisposable
     }
 
     [Fact]
+    public void MaintenancePinAllowsWritersButBlocksReplacementUntilDisposed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Maintenance requires Windows file identity.");
+        var file = _folder.PathFor("pinned.ost");
+        var moved = _folder.PathFor("moved.ost");
+        File.WriteAllText(file, "synthetic");
+        using (var pin = OwnedFileHandle.Pin(file))
+        {
+            Assert.NotNull(pin?.Identity);
+            using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) { }
+            Assert.Throws<IOException>(() => File.Move(file, moved));
+        }
+        File.Move(file, moved);
+        Assert.True(File.Exists(moved));
+    }
+
+    [Fact]
     public void FileIdentityUsesTheNativeLayoutAndTellsFilesApart()
     {
         Assert.Equal(52, System.Runtime.InteropServices.Marshal.SizeOf<OwnedFileHandle.ByHandleFileInformation>());

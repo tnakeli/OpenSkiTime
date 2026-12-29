@@ -33,6 +33,10 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
     // sessions of earlier files replay exactly as they were recorded.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool RecognizesDeviceMemory { get; init; }
+    // Old sessions stored every USB display, even just before an unclean shutdown.
+    // New reconnect decisions cannot assume that the last saved display was the last received.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CheckInterruptedDisplay { get; init; }
 
     // Physical channel that this session maps to a timing position (0 start, 1 finish, 2.. intermediates), if any.
     public int? Channel(int position) => Routes is not null ? Routes.FirstOrDefault(x => x.Position == position)?.Channel
@@ -390,6 +394,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                 FinishDecoders();
                 foreach (var session in unit.Sessions.Where(x => !x.CleanStop))
                 {
+                    _continuity.Interrupted(session);
                     _observations.Add(new($"{session.Id:N}:interrupted", session.Id, 0, session.Options.Endpoint,
                         $"interrupted:{session.Id:N}", ObservationKind.Invalid, null, null, 0, null, false,
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
@@ -512,7 +517,9 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             input.Options.Validate();
         }
         if (IsActive || _list is null) { throw new DomainValidationException("Choose a saved start list. Timing must have stopped before it starts again."); }
-        var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x => x.Options).ToArray(), operatorName, _environment.Clock.GetUtcNow(), ct)).ToArray();
+        var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x =>
+            x.Options is { ContinuesClock: true, ClockGroup: null, Simulation: false }
+                ? x.Options with { CheckInterruptedDisplay = true } : x.Options).ToArray(), operatorName, _environment.Clock.GetUtcNow(), ct)).ToArray();
         if (sessions.Length != inputs.Count) { throw new SeriesFileException("The timing store did not open a session for every device."); }
         _sessions.AddRange(sessions);
         var count = inputs.Count;

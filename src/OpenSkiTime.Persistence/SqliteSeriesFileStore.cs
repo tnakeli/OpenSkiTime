@@ -260,6 +260,18 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
 
     internal static async Task<int> VerifyFormatAsync(SqliteConnection connection, CancellationToken ct)
     {
+        var version = await VerifySchemaAsync(connection, ct);
+        await using var integrity = connection.CreateCommand();
+        integrity.CommandText = "PRAGMA integrity_check";
+        if (!string.Equals((string?)await integrity.ExecuteScalarAsync(ct), "ok", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SeriesFileException("The event series database failed its integrity check. Restore a verified backup.");
+        }
+        return version;
+    }
+
+    internal static async Task<int> VerifySchemaAsync(SqliteConnection connection, CancellationToken ct)
+    {
         await using (var untrusted = connection.CreateCommand())
         {
             untrusted.CommandText = "PRAGMA trusted_schema=OFF";
@@ -294,13 +306,6 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         if (version == SeriesMigrations.Current && !Matches(await SchemaAsync(connection, ct), await s_expectedSchemas.Value))
         {
             throw UnexpectedSchema();
-        }
-
-        await using var integrity = connection.CreateCommand();
-        integrity.CommandText = "PRAGMA integrity_check";
-        if (!string.Equals((string?)await integrity.ExecuteScalarAsync(ct), "ok", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new SeriesFileException("The event series database failed its integrity check. Restore a verified backup.");
         }
         return version;
     }
@@ -766,7 +771,11 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             var reclaim = bytes >= minimum && (bytes >= 4 * minimum || free * 10 > await ReadPragma("page_count"));
             async Task<bool> IsOriginalAsync(SqliteConnection connection)
             {
-                if (await SqliteSeriesFileStore.VerifyFormatAsync(connection, default) != SeriesMigrations.Current) { return false; }
+                // The no-vacuum path needs a writable close for WAL cleanup, but
+                // scanning every data page twice would delay the next capture.
+                var version = reclaim ? await SqliteSeriesFileStore.VerifyFormatAsync(connection, default)
+                    : await SqliteSeriesFileStore.VerifySchemaAsync(connection, default);
+                if (version != SeriesMigrations.Current) { return false; }
                 await using var identity = connection.CreateCommand();
                 identity.CommandText = "SELECT Id FROM Series";
                 return await identity.ExecuteScalarAsync() is string id && Guid.TryParse(id, out var actual) && actual == _openedSeries;

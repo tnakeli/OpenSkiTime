@@ -52,7 +52,8 @@ internal sealed class OwnedFileHandle : IDisposable
 
     // Keep a regular file at its path while SQLite opens it. Permit readers and writers,
     // but deny rename and delete until the identity check and optional maintenance finish.
-    public static OwnedFileHandle? Pin(string path) => OpenRegularFile(path, ReadAttributes, ShareAll & ~4u);
+    // Attribute-only access does not enforce Windows sharing restrictions.
+    public static OwnedFileHandle? Pin(string path) => OpenRegularFile(path, GenericRead, ShareAll & ~4u);
 
     private static OwnedFileHandle? OpenRegularFile(string path, uint access, uint share)
     {
@@ -62,7 +63,7 @@ internal sealed class OwnedFileHandle : IDisposable
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            if (access == ReadAttributes || error is 2 or 3) { return null; }
+            if (access == GenericRead || error is 2 or 3) { return null; }
             throw new IOException($"The file could not be opened (error {error}).");
         }
         if (!TryIdentity(handle, out var information) || (information.FileAttributes & (ReparseAttribute | DirectoryAttribute)) != 0)

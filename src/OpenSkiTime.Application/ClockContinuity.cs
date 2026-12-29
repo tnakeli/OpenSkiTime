@@ -19,7 +19,7 @@ internal sealed class ClockContinuity
 {
     public static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(250);
     private const int MaxSkippedRecords = 1000;
-    private sealed record Reading(Guid Session, string ClockId, long DeviceTicks, DateTimeOffset ReceivedAt, int? RecordNumber);
+    private sealed record Reading(Guid Session, string ClockId, long DeviceTicks, DateTimeOffset ReceivedAt, int? RecordNumber, bool UsbDisplay = false);
     private readonly Dictionary<string, Reading> _last = new(StringComparer.Ordinal);
     private readonly Dictionary<(Guid Session, string Device, string ClockId), string> _decided = [];
     // Rule 2: the late reading of a session that waits for the next one.
@@ -35,6 +35,15 @@ internal sealed class ClockContinuity
         session.Options is { ContinuesClock: true, ClockGroup: null }
         && _last.TryGetValue($"{session.Options.Device}|{session.Options.Endpoint}|{observation.Source}", out var last)
         && last.Session != session.Id;
+
+    // Tolerance is not transitive. A buffered display may have been within
+    // tolerance of the checkpoint but outside tolerance of the next session.
+    public void Interrupted(CaptureSession session)
+    {
+        if (!session.Options.CheckInterruptedDisplay) { return; }
+        foreach (var (device, _) in _last.Where(x => x.Value.Session == session.Id && x.Value.UsbDisplay).ToArray())
+        { _last.Remove(device); }
+    }
 
     public void Clear() { _last.Clear(); _decided.Clear(); _late.Clear(); }
 
@@ -63,7 +72,8 @@ internal sealed class ClockContinuity
         { return clock == observation.ClockId ? observation : observation with { ClockId = clock }; }
         // Heartbeats and explicit bibs carry no record number; the last known one stays.
         var number = observation.RecordNumber ?? (same ? last!.RecordNumber : null);
-        _last[device] = new(session.Id, clock, ticks, packet.ReceivedAt, number);
+        _last[device] = new(session.Id, clock, ticks, packet.ReceivedAt, number,
+            packet.Protocol == "alge-timy-sdk/v1" && observation is { Kind: ObservationKind.Information, PhysicalChannel: null });
         return clock == observation.ClockId ? observation : observation with { ClockId = clock };
     }
 

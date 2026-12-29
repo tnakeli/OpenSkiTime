@@ -166,9 +166,9 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
             || length < 13) { return null; }
         var encoded = Convert.ToBase64String(data[..length]);
         if (original != prefix + encoded + "\",\"sdkTextUtf8\":\"" + encoded + "\"}") { return null; }
-        var line = Encoding.ASCII.GetString(data[..length]);
+        var line = Encoding.ASCII.GetString(data[..length]).TrimEnd(' ');
         if (!line.EndsWith("  \r", StringComparison.Ordinal)) { return null; }
-        var valueText = line.AsSpan(0, length - 1).Trim(' ');
+        var valueText = line.AsSpan(0, line.Length - 1).Trim(' ');
         return valueText.Length == 10 && TimeOnly.TryParseExact(valueText, "HH:mm:ss.f",
             System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var value) ? value : null;
     }

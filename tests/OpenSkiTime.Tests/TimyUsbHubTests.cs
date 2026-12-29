@@ -969,6 +969,8 @@ public sealed class TimyUsbHubTests : IDisposable
         foreach (var other in new[] { "25:00:00.1  \r", "10:00:00.1  ", "10:00:00.10  \r", "10:00:00.1\r", "10:00:00.1  \r\n",
             "x" + time, time + time, " 0001 C0 " + time, "00:61:01.0  \r", "\0" + time })
         { Assert.Null(TimyUsbSource.DisplayTime(MatchingSdk(other))); }
+        Assert.Equal(new TimeOnly(10, 0, 0, 100), TimyUsbSource.DisplayTime(MatchingSdk(time + "   ")));
+        Assert.Null(TimyUsbSource.DisplayTime(MatchingSdk(time + "  x")));
         Assert.Null(TimyUsbSource.DisplayTime(Convert.FromBase64String(Chunk(time))));
         Assert.Null(TimyUsbSource.DisplayTime([.. MatchingSdk(time), 32]));
     }
@@ -984,7 +986,7 @@ public sealed class TimyUsbHubTests : IDisposable
         var list = await TimingStorageTests.SeedAsync(workspace, Path.Combine(_library, "drift.ost"), 1);
         var timing = workspace.Timing!;
         await timing.SelectRunAsync(list.Id);
-        await timing.StartAsync(source, new("USB", "Test", TimingRulesTests.Date) { RecognizesDeviceMemory = true }, "Test");
+        await timing.StartAsync(source, new("USB", "Test", TimingRulesTests.Date) { ContinuesClock = true, LateReadingsWait = true }, "Test");
         await EventuallyAsync(() => timing.Connection.Contains("Waiting", StringComparison.Ordinal));
         var host = Assert.Single(_hosts);
         host.Emit("C", TimyA, "Connected");
@@ -995,9 +997,31 @@ public sealed class TimyUsbHubTests : IDisposable
             await source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
             await EventuallyAsync(() => timing.Pending == 0);
         }
+        var start = time.GetUtcNow();
+        await Send(" 0041 C0 09:59:59.9000 00\r", TimeSpan.Zero);
         await Send("10:00:00.0  \r", TimeSpan.FromMilliseconds(100));
         await Send("10:00:00.1  \r", TimeSpan.FromMilliseconds(100));
         await Send("10:00:00.2  \r", TimeSpan.FromMilliseconds(300));
+        // The last committed display (.1 at .2) trails receipt by 100 ms. The
+        // deferred display (.2 at .5) trails by 300 ms. A numbered finish on
+        // time fits the first reference only. Replaying a crash must not join them.
+        var interrupted = await workspace.ReadTimingAsync(list.Id);
+        var first = Assert.Single(interrupted.Sessions);
+        Assert.True(first.Options.CheckInterruptedDisplay);
+        var at = start.AddSeconds(30);
+        var resumed = first with { Id = Guid.NewGuid(), StartedAt = at, CleanStop = true, StoppedAt = at.AddSeconds(1) };
+        var finish = interrupted.Packets[^1] with { SessionId = resumed.Id, Sequence = 1, ReceivedAt = at,
+            Bytes = MatchingSdk(" 0042 C1 10:00:30.0000 00\r") };
+        string[] ReplayClocks(CaptureSession previous) => TimingReplay.Restore(interrupted with
+        {
+            Sessions = [previous, resumed], Packets = [.. interrupted.Packets, finish]
+        }, new AlgeDecoderFactory()).Observations.Where(x => x.Observation.Kind == ObservationKind.Impulse)
+            .Select(x => x.Observation.ClockId).ToArray();
+        var clocks = ReplayClocks(first);
+        Assert.Equal(2, clocks.Length);
+        Assert.NotEqual(clocks[0], clocks[1]);
+        Assert.Single(ReplayClocks(first with { Options = first.Options with { CheckInterruptedDisplay = false } }).Distinct());
+        Assert.Single(ReplayClocks(first with { CleanStop = true, StoppedAt = time.GetUtcNow() }).Distinct());
         await Send("10:00:00.3  \r", TimeSpan.FromMilliseconds(300));
         // A crash here must leave the .3 reference in the journal for a reconnect.
         var prefix = (await workspace.ReadTimingAsync(list.Id)).Packets;
@@ -1049,7 +1073,7 @@ public sealed class TimyUsbHubTests : IDisposable
             time.Advance(TimeSpan.FromMilliseconds(100));
             // The decoder needs intermediate hours even on a long quiet day after midnight.
             var reading = new TimeOnly(9, 59, 59).Add(TimeSpan.FromMilliseconds(i * 100));
-            Send(MatchingSdk(FormattableString.Invariant($"{reading:HH:mm:ss.f}  \r")));
+            Send(MatchingSdk(FormattableString.Invariant($"{reading:HH:mm:ss.f}  \r") + (auxiliary ? "   " : "")));
             await source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
         }
         if (!auxiliary)
@@ -1114,6 +1138,24 @@ public sealed class TimyUsbHubTests : IDisposable
             Assert.Contains("10:00:01.5", readings, StringComparison.Ordinal);
             Assert.DoesNotContain(TimyA, readings, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task LockedExpiredPartDoesNotStopRotationOrRemoveTheSizeLimit()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows file sharing.");
+        var time = new SteppedTime();
+        var now = time.GetUtcNow();
+        var part = Path.Combine(_library, $"timy-{Guid.NewGuid():N}.log");
+        File.WriteAllBytes(part, new byte[160]);
+        File.SetLastWriteTimeUtc(part, now.AddDays(-16).UtcDateTime);
+        using var held = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var log = new TimyDisplayLog(_library, time, maximumBytes: 512, partBytes: 256);
+        for (var i = 0; i < 12; i++) { log.Record(now, new TimeOnly(10, 0, i), Guid.Empty); }
+        await log.CompleteAsync();
+        Assert.True(File.Exists(part));
+        Assert.InRange(Directory.GetFiles(_library, "timy-*.log").Sum(x => new FileInfo(x).Length), 161, 512);
+        Assert.Contains("10:00:11.0", TimyDisplayLog.Read(_library, now, now).Text, StringComparison.Ordinal);
     }
 
     [Fact]
