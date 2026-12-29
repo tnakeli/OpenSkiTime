@@ -261,6 +261,7 @@ public class WalCheckpointTests
 /// <c>OPENSKITIME_WAL_BENCHMARK_DIR</c> (existing folder on the storage to measure, for example a USB drive) and
 /// <c>OPENSKITIME_WAL_BENCHMARK_REPORT</c> (file that receives the Markdown table).
 /// </summary>
+[Collection<IsolatedDatabaseTests>]
 public class WalCheckpointBenchmarkTests
 {
     private readonly ITestOutputHelper _output;

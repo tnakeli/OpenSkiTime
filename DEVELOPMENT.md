@@ -72,7 +72,7 @@ dotnet build OpenSkiTime.slnx -c Release
 | `Desktop` | Desktop tests | about 4 min |
 | `Control.Contracts`, `Control`, `Cli`, control inventory or reference | Core and desktop tests, then `node scripts/ai-control.mjs` | about 8 min |
 | `LiveTiming.*` | Live timing tests and desktop tests | about 7 min |
-| `Domain`, `Timing`, `Application`, `Persistence`, `Devices`, `TimyUsbHost`, `Recognition`, `Reporting` | Core tests; CI runs the desktop tests | about 3.5 min |
+| `Domain`, `Timing`, `Application`, `Persistence`, `Devices`, `TimyUsbHost`, `Recognition`, `Reporting` | Core tests. CI runs the desktop tests | about 2 min |
 | A test file | The test projects that compile it. The desktop tests also compile some files of the other two | |
 | Shared build files (`Directory.*.props`, `*.targets`, `global.json`) | Core tests; CI runs the rest | about 3.5 min |
 
@@ -89,6 +89,8 @@ The times are from the maintainer's laptop, for one project at a time on a built
 The core and desktop tests include whole races, which must keep their outcome. After a change to timing, start lists, results, persistence or the views of race control, run only them with `node scripts/rehearse.mjs` (about 1.5 minutes). [docs/race-rehearsal.md](docs/race-rehearsal.md) describes them.
 
 ### Test shards
+
+Local core tests run up to four collections at a time. The backup and WAL latency measurements and migration tests run alone because they measure concurrent disk writes or observe SQLite commits across the process. USB contract tests and the physical bench share a collection because they use the same host. For a serial comparison, add `--parallel none`. CI builds the core tests with `ContinuousIntegrationBuild=true` and runs each shard serially.
 
 CI splits the core tests and the desktop tests between two Windows machines each with a trait. A test or class with `[Trait("Shard", "2")]` runs in the second part and every other test in the first, so a new test needs no trait. When one part becomes clearly slower than the other, move tests between them. Use the durations in the `test-results` artifacts of a `Checks` run, because tests that write to the disk are several times slower in CI than on a developer's computer. To run one part locally:
 
