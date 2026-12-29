@@ -191,6 +191,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(entry.GetProperty("Sha256").GetString(), Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(input)));
             }
             Assert.Contains(result.Notices, n => n.Contains("Unsupported", StringComparison.Ordinal));
+            Assert.Contains(result.Notices, n => n.Contains("Timy display", StringComparison.Ordinal));
         }
         finally { Directory.Delete(root, true); }
     }

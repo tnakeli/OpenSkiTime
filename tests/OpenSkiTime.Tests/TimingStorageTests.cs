@@ -26,6 +26,13 @@ public sealed partial class TimingStorageTests
         var id = Guid.NewGuid();
         var pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n" + new string('a', 2 * 1024 * 1024) + "\n%%EOF\n");
         await owner.AddCustomPdfForFileAsync(path, id, "Test", CustomPdfScope.Series, null, "test.pdf", pdf, at, Command());
+        var destination = folder.PathFor("online");
+        await using (var backup = new SeriesBackupService(path, new SeriesBackupOptions { DestinationDirectory = destination }))
+        {
+            var copy = await backup.RequestBackupAsync();
+            Assert.True(new FileInfo(copy.Path).Length > 1024 * 1024);
+            Assert.Empty(Directory.EnumerateFiles(destination, "*.tmp.capture.lock", SearchOption.AllDirectories));
+        }
         await owner.RemoveCustomPdfForFileAsync(path, id, Command());
         long FreeBytes()
         {

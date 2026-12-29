@@ -1009,18 +1009,20 @@ public sealed class TimyUsbHubTests : IDisposable
         for (var i = 0; i < 30; i++)
         {
             time.Advance(TimeSpan.FromMilliseconds(100));
-            Send(MatchingSdk(FormattableString.Invariant($"10:00:{i / 10:D2}.{i % 10}  \r")));
+            // The decoder needs intermediate hours even on a long quiet day after midnight.
+            var reading = new TimeOnly(9, 59, 59).Add(TimeSpan.FromMilliseconds(i * 100));
+            Send(MatchingSdk(FormattableString.Invariant($"{reading:HH:mm:ss.f}  \r")));
             await source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
         }
         if (!auxiliary)
         {
-            var latest = TimingRulesTests.Date.ToDateTime(new TimeOnly(10, 0, 2, 900)).Ticks;
+            var latest = TimingRulesTests.Date.ToDateTime(new TimeOnly(10, 0, 1, 900)).Ticks;
             await EventuallyAsync(() => timing.Pending == 0 && timing.LiveDeviceTicks >= latest);
         }
         long SavedCount() => auxiliary ? clocks.State(AuxiliaryTimingRole.B).SavedPackets : timing.SavedPackets;
         int PendingCount() => auxiliary ? clocks.State(AuxiliaryTimingRole.B).Pending : timing.Pending;
         await EventuallyAsync(() => PendingCount() == 0);
-        Assert.Equal(2, SavedCount());
+        Assert.Equal(5, SavedCount());
         // Hold the SQLite writer while the USB helper passes a real impulse through.
         // Neither the last clock anchor nor the impulse can be counted as saved yet.
         using (var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
@@ -1031,7 +1033,7 @@ public sealed class TimyUsbHubTests : IDisposable
             Send(MatchingSdk(" 0001 C0 10:00:02.9456 00\r"));
             await source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
             await EventuallyAsync(() => PendingCount() == 2);
-            Assert.Equal(2, SavedCount());
+            Assert.Equal(5, SavedCount());
             transaction.Rollback();
         }
         Send(MatchingSdk(" 0001 C0 10:00:02.9456 00\r"));
@@ -1040,14 +1042,14 @@ public sealed class TimyUsbHubTests : IDisposable
         Send(MatchingSdk("10:00:03.0  \r"));
         Send(Convert.FromBase64String(Chunk("10:00:04.0  \r")));
         await source.DeliverReceivedAsync(TestContext.Current.CancellationToken);
-        await EventuallyAsync(() => SavedCount() >= 9);
+        await EventuallyAsync(() => SavedCount() >= 12);
         if (auxiliary) { await clocks.StopAllAsync(); }
         else { await timing.StopAsync(); }
         await log.CompleteAsync();
         await workspace.CloseAsync();
         await workspace.OpenAsync(path);
         var saved = auxiliary ? (await workspace.Auxiliary!.ReadAsync(list.Id)).Packets : (await workspace.ReadTimingAsync(list.Id)).Packets;
-        var expected = sent.Take(2).Concat(sent.Skip(29)).ToArray();
+        var expected = sent.Take(2).Concat(sent.Skip(9).Take(3)).Concat(sent.Skip(29)).ToArray();
         Assert.Equal(expected.Length, saved.Count);
         foreach (var (original, packet) in expected.Zip(saved.OrderBy(x => x.Sequence)))
         { Assert.Equal(original, packet.Bytes); }
@@ -1066,7 +1068,7 @@ public sealed class TimyUsbHubTests : IDisposable
             Assert.NotEmpty(before);
             Assert.Equal(before, Evidence(replay));
         }
-        var readings = TimyDisplayLog.Read(directory, begin, time.GetUtcNow());
+        var readings = TimyDisplayLog.Read(directory, begin, time.GetUtcNow()).Text;
         if (brokenLog) { Assert.Empty(readings); }
         else
         {
@@ -1095,7 +1097,10 @@ public sealed class TimyUsbHubTests : IDisposable
         Assert.True(File.Exists(other));
         Assert.InRange(Directory.GetFiles(_library, "timy-*.log").Where(x => x != other).Sum(x => new FileInfo(x).Length), 1, 512);
         File.WriteAllText(Part(), "untrusted text");
-        var preview = TimyDisplayLog.Read(_library, now.AddSeconds(27), now.AddSeconds(27));
+        using var locked = new FileStream(Part(), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        File.WriteAllText(Part(), new string('x', 1024 * 1024 + 1));
+        var (preview, incomplete) = TimyDisplayLog.Read(_library, now.AddSeconds(27), now.AddSeconds(27));
+        Assert.True(incomplete);
         Assert.Contains("10:00:27.0", preview, StringComparison.Ordinal);
         Assert.Single(preview.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }

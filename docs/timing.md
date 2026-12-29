@@ -4,7 +4,7 @@
 
 A Timy can send its running time ten times a second. OpenSkiTime keeps these display readings in a rotating local diagnostic log. The live clock continues to follow the device. Impulses, duplicate impulses, unknown, incomplete and malformed records and packets containing more than one line stay unchanged in the series file. The same applies if the two SDK copies disagree. Other sources, including ALGE Results, are unchanged.
 
-Some clock readings are timing evidence. The series keeps the initial readings, the last before another record, clock discontinuities and readings needed for reconnects, run changes and printed device memory. This lets a transferred file replay without the log. Saved packet counts reflect committed journal entries only. Previously saved files keep all their original packets.
+Some clock readings are timing evidence. The series keeps the initial readings, hourly boundaries, the last before another record, clock discontinuities and readings needed for reconnects, run changes and printed device memory. This lets a transferred file replay without the log. Saved packet counts reflect committed journal entries only. Previously saved files keep all their original packets.
 
 The log in `%LocalAppData%\OpenSkiTime\diagnostics` holds up to 14 days of display diagnostics within a 64 MiB limit. It records UTC receive time, a random connection identifier and the displayed time. A busy or unavailable disk can leave gaps in this optional log. Saving a debug bundle includes readings from the selected log window. Nothing is uploaded automatically.
 

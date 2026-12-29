@@ -102,32 +102,48 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
 
     // Only re-emit complete, typed fields. A file dropped in the diagnostics
     // directory cannot put arbitrary text or device identifiers in an export.
-    public static string Read(string directory, DateTimeOffset from, DateTimeOffset until, CancellationToken ct = default)
+    public static (string Text, bool Incomplete) Read(string directory, DateTimeOffset from, DateTimeOffset until, CancellationToken ct = default)
     {
         var result = new StringBuilder();
+        var incomplete = false;
         try
         {
-            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { return ""; }
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { return ("", true); }
             var budget = SizeLimit;
-            foreach (var file in Parts(directory).OrderByDescending(x => x.LastWriteTimeUtc))
+            const int maxParts = 1024;
+            var parts = Parts(directory).Take(maxParts + 1).OrderByDescending(x => x.LastWriteTimeUtc).ToArray();
+            incomplete = parts.Length > maxParts;
+            foreach (var file in parts.Take(maxParts))
             {
                 ct.ThrowIfCancellationRequested();
-                if (file.Length > 1024 * 1024 || (budget -= file.Length) < 0) { continue; }
-                using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var reader = new StreamReader(input, Encoding.ASCII, detectEncodingFromByteOrderMarks: false);
-                while (reader.ReadLine() is { } line)
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (line.Length != 72 || line.Split(' ') is not [var date, var code, var time]
-                        || !DateTime.TryParseExact(date, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc)
-                        || utc.Kind != DateTimeKind.Utc || utc < from || utc > until
-                        || !Guid.TryParseExact(code, "N", out var device)
-                        || !TimeOnly.TryParseExact(time, "HH:mm:ss.f", CultureInfo.InvariantCulture, DateTimeStyles.None, out var display)) { continue; }
-                    result.AppendLine(FormattableString.Invariant($"{utc:O} {device:N} {display:HH:mm:ss.f}"));
+                    using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    // Bound each read by the size of the opened file, even while another
+                    // process appends to it or rotates the directory entry.
+                    var length = input.Length;
+                    if (length > 1024 * 1024 || length > budget) { incomplete = true; continue; }
+                    budget -= length;
+                    var bytes = new byte[(int)length];
+                    input.ReadExactly(bytes);
+                    using var reader = new StringReader(Encoding.ASCII.GetString(bytes));
+                    while (reader.ReadLine() is { } line)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (line.Length != 72 || line.Split(' ') is not [var date, var code, var time]
+                            || !DateTime.TryParseExact(date, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc)
+                            || utc.Kind != DateTimeKind.Utc || !Guid.TryParseExact(code, "N", out var device)
+                            || !TimeOnly.TryParseExact(time, "HH:mm:ss.f", CultureInfo.InvariantCulture, DateTimeStyles.None, out var display))
+                        { incomplete = true; continue; }
+                        if (utc >= from && utc <= until)
+                        { result.AppendLine(FormattableString.Invariant($"{utc:O} {device:N} {display:HH:mm:ss.f}")); }
+                    }
                 }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete = true; }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return result.ToString();
+        catch (DirectoryNotFoundException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { incomplete = true; }
+        return (result.ToString(), incomplete);
     }
 }

@@ -151,14 +151,18 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException) { throw FileError(ex); }
     }
 
-    public async Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
+    public Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
+        => OpenAsync(filePath, ct, temporary: false);
+
+    internal async Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct, bool temporary)
     {
         var fullPath = ExistingPath(filePath);
         try
         {
             if (await RequiresUpgradeAsync(fullPath, ct)) { throw new SeriesUpgradeRequiredException(); }
             var session = new SqliteSeriesFileSession(fullPath, decoders, _environment);
-            await session.InitializeAsync(ct);
+            if (temporary) { await session.ReadAsync(ct); }
+            else { await session.InitializeAsync(ct); }
             return session;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
@@ -200,7 +204,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             var copy = Path.Combine(folder, "source.ost");
             await CopyDatabaseAsync(fullPath, copy, ct);
             await UpgradeAsync(copy, ct);
-            await using var session = await OpenAsync(copy, ct);
+            await using var session = await OpenAsync(copy, ct, temporary: true);
             var series = await session.ReadAsync(ct);
             var races = new List<CopySourceRace>();
             foreach (var competition in series.Competitions)
@@ -251,6 +255,11 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     {
         await using var connection = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadOnly));
         await connection.OpenAsync(ct);
+        return await VerifyFormatAsync(connection, ct);
+    }
+
+    internal static async Task<int> VerifyFormatAsync(SqliteConnection connection, CancellationToken ct)
+    {
         await using (var untrusted = connection.CreateCommand())
         {
             untrusted.CommandText = "PRAGMA trusted_schema=OFF";
@@ -538,7 +547,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
 
     private readonly OrderedGate _write = new(GateLevel.StoreWrite);
     private bool _disposed;
-    private Guid _openedSeries;
+    private Guid? _openedSeries;
     public async Task InitializeAsync(CancellationToken ct) => _openedSeries = (await ReadAsync(ct)).Id;
 
     public string FilePath { get; } = filePath;
@@ -718,7 +727,7 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
         _disposed = true;
         _observer?.Dispose();
         _write.Dispose();
-        return new ValueTask(Task.Run(ReclaimSpaceAsync));
+        return _openedSeries.HasValue ? new ValueTask(Task.Run(ReclaimSpaceAsync)) : ValueTask.CompletedTask;
     }
 
     // Only the file the operator opened is eligible. A replacement, an old format or an
@@ -731,9 +740,11 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
         {
             if (new FileInfo(FilePath).Length < minimum) { return; }
             using var lease = new FileStream(FilePath + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            await using var db = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
-            await db.OpenAsync();
-            await using var command = db.CreateCommand();
+            // Reading an unverified replacement through a writable connection can
+            // recover a hot journal or change its WAL even without an explicit write.
+            await using var probe = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadOnly));
+            await probe.OpenAsync();
+            await using var command = probe.CreateCommand();
             command.CommandTimeout = 1;
             command.CommandText = "PRAGMA trusted_schema=OFF";
             await command.ExecuteNonQueryAsync();
@@ -745,11 +756,23 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
             var free = await ReadPragma("freelist_count");
             var bytes = free * await ReadPragma("page_size");
             if (bytes < minimum || (bytes < 4 * minimum && free * 10 <= await ReadPragma("page_count"))) { return; }
-            if (await SqliteSeriesFileStore.VerifyFormatAsync(FilePath, default) != SeriesMigrations.Current) { return; }
-            command.CommandText = "SELECT Id FROM Series";
-            if (await command.ExecuteScalarAsync() is not string id || !Guid.TryParse(id, out var actual) || actual != _openedSeries) { return; }
-            command.CommandText = "VACUUM";
-            await command.ExecuteNonQueryAsync();
+            async Task<bool> IsOriginalAsync(SqliteConnection connection)
+            {
+                if (await SqliteSeriesFileStore.VerifyFormatAsync(connection, default) != SeriesMigrations.Current) { return false; }
+                await using var identity = connection.CreateCommand();
+                identity.CommandText = "SELECT Id FROM Series";
+                return await identity.ExecuteScalarAsync() is string id && Guid.TryParse(id, out var actual) && actual == _openedSeries;
+            }
+            if (!await IsOriginalAsync(probe)) { return; }
+            await using var db = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
+            await db.OpenAsync();
+            if (!await IsOriginalAsync(db)) { return; }
+            // Leave the writer as the last connection so it can checkpoint the WAL on close.
+            await probe.CloseAsync();
+            await using var vacuum = db.CreateCommand();
+            vacuum.CommandTimeout = 1;
+            vacuum.CommandText = "VACUUM";
+            await vacuum.ExecuteNonQueryAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or SeriesFileException)
         {

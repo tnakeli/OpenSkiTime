@@ -67,7 +67,8 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { logs = new([], 0, 0, ["Worker logs unavailable; no log content included."]); }
             notices.AddRange(logs.Notices);
-            var displays = await Task.Run(() => Devices.TimyDisplayLog.Read(DiagnosticsDirectory, options.From, options.Until, ct), ct);
+            var (displays, incomplete) = await Task.Run(() => Devices.TimyDisplayLog.Read(DiagnosticsDirectory, options.From, options.Until, ct), ct);
+            if (incomplete) { notices.Add("Some Timy display diagnostics were unreadable or exceeded the collection limits."); }
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous))
             {
                 using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))

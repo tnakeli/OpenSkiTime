@@ -67,7 +67,10 @@ internal static class DisplayReadings
     {
         if (before.Source != next.Source || before.Stream != next.Stream
             || before.ReceivedAt is not { } start || next.ReceivedAt is not { } end || end <= start) { return false; }
-        var delta = next.TimyDisplay!.Value.Ticks - before.TimyDisplay!.Value.Ticks;
+        // The decoder places late packets using the 06:00 and 18:00 boundaries.
+        // A long quiet session must never jump from early morning directly to evening.
+        if (next.TimyDisplay!.Value.Hour != before.TimyDisplay!.Value.Hour) { return false; }
+        var delta = next.TimyDisplay.Value.Ticks - before.TimyDisplay.Value.Ticks;
         return delta is > 0 and <= TimeSpan.TicksPerSecond && Math.Abs(delta - (end - start).Ticks) <= ClockContinuity.Tolerance.Ticks;
     }
 }

@@ -15,7 +15,6 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
 {
     private volatile TimyUsbSubscription? _current;
     private readonly TimyDisplayLog _displays = TimyDisplayLog.Shared;
-    private readonly Guid _logId = Guid.NewGuid();
 
     /// <summary>Waits until every line the helper received before this call has been passed on (a flush through the helper's
     /// own output order). Without a connection there is nothing waiting.</summary>
@@ -179,6 +178,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         // The stop is requested the moment capture stops, not when this loop next looks: input after it belongs to no capture.
         using var stopping = ct.Register(() => subscription.RequestStop(_flushTimeout ?? TimeSpan.FromSeconds(8)));
         var selection = new TimyUsbSelection(deviceId ?? "");
+        var logId = Guid.Empty;
         var insideLine = false;
         var joinedMidLine = false; // this stream began inside a line of the Timy (a later connection to a shared helper)
         var joinedLineEnded = false; // and that line has ended since
@@ -194,7 +194,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                     case "T" when selection.Accepts(line.Id):
                         var bytes = Convert.FromBase64String(line.Text);
                         var display = joinedMidLine || insideLine ? null : DisplayTime(bytes);
-                        if (display is { } time) { _displays.Record(line.ReceivedAt, time, _logId); }
+                        if (display is { } time) { _displays.Record(line.ReceivedAt, time, logId); }
                         insideLine = display is null && (TimyUsbIds.EndsInsideLine(line.Text) ?? insideLine);
                         await receive(new(joinedMidLine ? AlgeDecoderFactory.TimySdkJoinedMidLine : "alge-timy-sdk/v1", _source,
                             _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), bytes, line.ReceivedAt)
@@ -214,6 +214,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                         if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted
                         if (selection.Connect(line.Id, line.Serial))
                         {
+                            logId = Guid.NewGuid();
                             _stream++; joinedMidLine = false; insideLine = false; _source = "Timy:" + (selection.IsSerialChoice ? selection.RequestedId : line.Id);
                             status("Connected · " + Describe(selection.IsSerialChoice ? selection.RequestedId : line.Id));
                             if (line.Incomplete)
