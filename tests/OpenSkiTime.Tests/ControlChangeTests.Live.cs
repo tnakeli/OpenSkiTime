@@ -47,8 +47,7 @@ public sealed partial class ControlChangeTests
         async Task Panel(string name) =>
             await Change(name, new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition });
         async Task Channel(string name) =>
-            await Change(name, new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, channel = "Local" },
-                expectApproval: name is "live.delete" or "live.delete-all");
+            await Change(name, new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, channel = "Local" });
         async Task Post() => await Change("announcements.post", new { request_id = Guid.NewGuid(),
             basis = await Basis("announcements.list", new { competition }), competition, text = "Next inspection at noon" });
 
@@ -115,6 +114,11 @@ public sealed partial class ControlChangeTests
         _panel = _panel with { Local = _panel.Local with { Address = "http://localhost:5046" } };
         Assert.Equal(ControlErrors.Conflict, (await Send("live.start", local, local.request_id)).Error?.Code);
         Assert.Null(_requests.First);
+        _panel = _panel with { Radio = _panel.Radio with { LocalEnabled = true } };
+        local = local with { request_id = Guid.NewGuid(), basis = await Basis("live.status") };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("live.start", local, local.request_id)).Error?.Code);
+        Assert.Contains("budget USD", _requests.First!.Preview, StringComparison.Ordinal);
+        await _requests.DecideAsync(_requests.First.Key, false);
         Assert.Empty(_actions);
         _panel = _panel with { Cloud = new("https://example.invalid", null, true, Guid.NewGuid()) };
         var radio = new { request_id = Guid.NewGuid(), basis = await Basis("live.status"), competition, context = "Local youth race" };

@@ -4,7 +4,7 @@ OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Sta
 
 ## Publishing from local tools
 
-With [AI control](ai-control.md) enabled for changes, the CLI and MCP can use the same panel and workers. Starting **Local** on this computer needs no approval. Starting **Cloud** or **FIS** asks for approval by default. Check the channel, address, competition, public content and any radio cost. Local and Cloud follow the series. A radio enabled by a client stays with its competition. The FIS feed uses the reviewed codex and stops on a race change. A client correction to the destination stops FIS before saving. Reopen the competition in Live and start FIS again to publish to the corrected destination.
+With [AI control](ai-control.md) enabled for changes, the CLI and MCP can use the same panel and workers. Starting **Local** on this computer needs no approval when race radio is off. **Local** with radio can start paid services, so it asks for approval by default, as do **Cloud** and **FIS**. Check the channel, address, competition, public content and any radio cost. Local and Cloud follow the series. A radio enabled by a client stays with its competition. The FIS feed uses the reviewed codex and stops on a race change. A client correction to the destination stops FIS before saving. Reopen the competition in Live and start FIS again to publish to the corrected destination.
 
 ## Publishing before the draw
 

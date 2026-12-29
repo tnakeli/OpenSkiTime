@@ -11,7 +11,7 @@ public static partial class CommandCatalogue
         var web = channel with { Choices = ["Local", "Cloud"] };
         yield return new("live.open", RiskClass.Change, "Open the Live panel for a pre-draw race or the competition open in Timing.",
             result, RequestId, basis, s_competition);
-        yield return new("live.start", RiskClass.Approval, "Local starts without approval. Cloud and FIS ask by default. Local and Cloud follow the series. FIS covers this competition only.",
+        yield return new("live.start", RiskClass.Approval, "Local starts without approval when radio is off. Local with radio, Cloud and FIS ask by default. Local and Cloud follow the series. FIS covers this competition only.",
             result, RequestId, basis, s_competition, channel);
         yield return new("live.stop", RiskClass.Change, "Stop a channel. Its existing public page may remain available.",
             result, RequestId, basis, s_competition, channel);
