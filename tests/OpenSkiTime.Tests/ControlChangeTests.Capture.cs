@@ -85,12 +85,18 @@ public sealed partial class ControlChangeTests
                 request_id = Guid.NewGuid(), basis = await Basis("competitions.show", race),
                 race.competition, course = $"Synthetic slope {round}"
             });
-            // The competition change may invalidate the read in progress. Start the read
-            // again from the first page, just as a client must. Never repeat the write.
+            // Both the edit and incoming impulses can invalidate a read. Never repeat the write.
             var result = await read;
             for (var attempt = 0; result.Error?.Code == ControlErrors.Conflict && attempt < 10; attempt++)
             {
                 await Task.Delay(50, ct);
+                result = await Send("timing.state");
+            }
+            if (simulator is not null && result.Error?.Code == ControlErrors.Conflict)
+            {
+                // Every retry can overlap the burst. Require a consistent read once the last
+                // simulated impulse is visible, while the run is still active.
+                await TimingStorageTests.UntilAsync(() => _workspace.Timing!.Snapshot!.Observations.Count == pulses);
                 result = await Send("timing.state");
             }
             Assert.Null(result.Error);

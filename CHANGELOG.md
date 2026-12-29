@@ -6,30 +6,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
+This version uses live protocol 2.
+
 This version changes the `.ost` series format to version 6. A file opened in it is upgraded once, after a backup copy is saved next to it, and can no longer be opened in 0.7.2 or earlier.
 
 ### Added
 
 - Timy USB running-time displays go to a rotating local log available in debug bundles. Series files keep the evidence needed for replay and reclaim significant unused space on close when timing is idle.
 - Unexpected interface errors show a notice and keep timing running. On restart after an interruption, check clock memory and create a local debug bundle from the notice. Review failure reports before sharing.
+- **Use an AI assistant with the open race.** The [OpenSkiTime AI setup guide](https://github.com/tnakeli/openskitime-ai) covers Codex, Claude Code and the Claude Desktop extension. Start with read access and a practice event. Race operation still works offline without an AI service.
+- **Follow and correct timing through the CLI or MCP.** Check the start order, competitors on course, unassigned impulses and provisional rankings. Corrections keep the raw input and record the reason. While a competitor is on course, only the operator in OpenSkiTime can leave Timing, stop capture or change runs.
 - **Use pseudonyms for competitors and clubs.** Select this option in Settings → AI control. Both the CLI and MCP can use a current start list and bib or a saved competitor's alias. Real names stay visible on the desktop and in local documents. Bibs and results can still identify people.
 - **Choose a window before reading a race.** When several windows are open, MCP asks for the intended instance ID.
 - **Check a local connection with `openskitime doctor`.** Verify the desktop version and access level without printing race data or opening an event.
-- **See which AI permissions are on.** In Settings → AI control, checkboxes show access, pseudonyms and optional approvals. Copy a setup request for your AI assistant or a PowerShell command to check the connection.
+- **See which AI permissions are on.** In Settings → AI control, checkboxes show access, pseudonyms and optional approvals. Codex and Claude Code use the CLI by default. You can opt into MCP. Claude Desktop uses the MCP extension.
 - **Update points without an extra confirmation.** CLI and MCP imports skip the approval card when only points change and every competitor matches without a warning, a clear or an entry or bib assignment.
 - **Manage Live from local tools.** Local starts without an approval prompt when race radio is off. Local with radio, Cloud and FIS still ask by default. Review the destination, FIS codex and radio budget in OpenSkiTime. Start or stop channels, manage pre-draw entry names and announcements, and withdraw public sessions. Server addresses and credentials remain under operator control.
 - **Use PDF Factory from local tools.** Preview and save print settings, create race reports, print forerunner and EET sheets, and manage custom documents. By default, replacing an existing PDF or selecting a document for Live requires approval in OpenSkiTime.
 - **Read race data from local tools.** Turn on read access in Settings → AI control to let a command line or an MCP client ask the running application about start lists, times, results and the audit trail. Access starts off. Results during a run are provisional. A client can send personal race data to its provider, so check its privacy settings before connecting.
 - **Control changes separately from reads.** In Settings → AI control, choose whether local tools can edit saved data. Review irreversible actions in the application. An approval expires after ten minutes and applies only to the change shown.
-- **Prepare a race through the CLI or MCP.** Create an event, enter competitors, preview imports, check FIS and fissi.fi data, and prepare start lists. Review redraws and dropped manual moves in OpenSkiTime. A local tool cannot close Timing or choose the draw seed.
+- **Prepare a race through the CLI or MCP.** Create an event, enter competitors, preview imports, check FIS and fissi.fi data, and prepare start lists. Review redraws and dropped manual moves in OpenSkiTime. OpenSkiTime chooses the draw seed.
 - **Prepare and send FIS results from local tools.** Create or export a saved results file, run a test upload, send official results and follow processing. OpenSkiTime asks before an official upload or file replacement by default.
-
 - **Review timing reports prepared by local tools.** Read receipts or a backup clock, check the source of each time and review the complete report in OpenSkiTime. Creating, sending, testing or exporting a timing report always needs your approval, even when other approvals are turned off.
-
 - **The event file tells who made every change.** Each change of the race is saved together with its origin, the operator name, the time, and the old and new values, also for registrations, competitions, categories and settings, which had no history before. In the advanced mode, Audit trail shows it as **ChangeLog**, with a **Changed by** column and filter. The history begins when the file is created or upgraded. The old values of a removed competitor stay in it, so remember that when you share a file.
 
 ### Changed
 
+- **Competitions** is now **Races** so it is easier to distinguish from **Competitors**.
 - **Interrupted FIS uploads stay blocked.** Results and Timing report remember an unanswered upload across restarts. After checking with FIS, record the verified outcome in OpenSkiTime before sending the same file again.
 - **OpenSkiTime asks before it upgrades an older event file.** The question names the file and its backup copy. Close the file in other OpenSkiTime windows first: an upgrade stops without changing anything while another window receives times for the file.
 - **Timys are chosen by serial number.** Settings → Timing lists each Timy by model and serial number (for example *Timy3 - 567890*) instead of its USB port. The number is the one printed under the device: a Timy3 reports it itself. An older Timy does not; it is listed by its internal number (*HW_SN*) until you enter the printed one once in **Serial no.** The chosen Timy is found in any USB port, so moving a cable or a loose one no longer loses the choice. Timys chosen by USB port in an earlier version change to their serial number when Settings → Timing is opened with them connected. A Timy that does not report a number is still listed by its USB port.
@@ -380,7 +385,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.2
 [0.7.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.6.5...v0.7.0

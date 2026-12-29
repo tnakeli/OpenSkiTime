@@ -10,10 +10,22 @@ OpenSkiTime is a desktop race-office application for alpine skiing. It brings re
 
 *All screenshots show fictional athletes, generated points data and simulated timing. They do not show a real race or an official FIS list.*
 
+## Local first. AI native.
+
+From version 0.8.0, you can ask an AI assistant to check a start list, explain a missing finish time or prepare results while you work in OpenSkiTime. The desktop stays open and records changes in the event file. You can run the entire race offline without an assistant.
+
+Start with a practice event in **Settings → AI control**. To keep names and clubs out of replies, select **Use pseudonyms** before **Allow read access**. Follow the [OpenSkiTime AI setup guide](https://github.com/tnakeli/openskitime-ai). Codex and Claude Code use the CLI by default, with MCP available on request. Claude Desktop uses the MCP extension. **Allow changes** is a separate choice. Review actions such as a redraw in OpenSkiTime before approving them.
+
+With pseudonyms on, you can refer to a starter by their bib on a particular list or copy their alias from **Competitors**. Approvals and locally generated PDFs show real names. Bibs and results can still identify people. Files you give directly to an assistant and information it has already seen are outside this protection.
+
+![AI control settings with local read access on and changes still off](docs/screenshots/14-ai-control.png)
+
+AI control is optional and off by default. If you connect an AI agent, the race data it reads is processed by the AI service you chose, under its terms. As when publishing results online, you are responsible for the personal data you process.
+
 ## Race-office workflow
 
 1. **Event series:** create or open a series file, set its dates and organizer, and make a backup or transfer copy. The Open file menu also lists recent series. Optionally import a reviewed event and its competitions from the FIS calendar.
-2. **Competitions:** set race names, dates, disciplines, runs, course details and technical delegates. Filter and sort the competition grid. Course details can be shared with all races of the same discipline and TD information with all races in the series, or copied from a race of another event file. The **Organization** tab holds the jury, course setters and forerunners of each race, also for Club races, and can save the jury to all races. **Race setup** shows every parameter of a race on tabs, with how many are still missing.
+2. **Races:** set race names, dates, disciplines, runs, course details and technical delegates. Filter and sort the competition grid. Course details can be shared with all races of the same discipline and TD information with all races in the series, or copied from a race of another event file. The **Organization** tab holds the jury, course setters and forerunners of each race, also for Club races, and can save the jury to all races. **Race setup** shows every parameter of a race on tabs, with how many are still missing.
 3. **Competitors:** edit a dense, keyboard-friendly grid, paste rows from Excel, assign participation per competition, review highlighted changes and save them together. Save and apply category rules. An optional alpine FIS points-list download supports searching and updating athletes by code; the list can then be used offline.
 4. **Start lists:** choose a competition and run, draw the first-run bib order, then print it from PDF Factory. For FIS races, prepare Run 2 from classified Run 1 results, with first-run times visible alongside its starters. Club races choose **Reverse start order**, **Reverse results** or **Same order** for each block: **Reverse start order** and **Same order** use the saved previous-run start list and can be prepared once the previous run has started, before its results are classified, when every block uses one of them, while **Reverse results** in any block requires previous-run results. Club races can put several classes, men and women together, in one list and arrange the order of each class and run freely.
 5. **Timing:** use **At start**, **Running**, **Timestamps** and **Ranking** to follow the race. Reorder starters, assign impulses, see elapsed times and splits, and classify competitors. Original device input and correction history remain in the event file.
@@ -28,7 +40,7 @@ One portable file holds the series, competitions, raw timing input, corrections 
 
 ![Event series details for a fictional alpine weekend](docs/screenshots/01-event-series.png)
 
-### 2 · Competitions
+### 2 · Races
 
 Select a race to edit its identity, schedule, FIS category, course and technical delegate. **Use FIS rules** distinguishes FIS races from local competitions. Optional **Get competition data** and **Browse FIS homologations** help fill race and course details.
 

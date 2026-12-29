@@ -84,7 +84,7 @@ public partial class DesktopWorkflowTests
                 Assert.False(vm.Timing.IsTimingConnected);
                 Assert.Equal(0, Saved(await workspace.ReadAsync(), competition).IntermediateCount);
 
-                // Starting timing saves the configured intermediate to the race; nothing is entered in Competitions.
+                // Starting timing saves the configured intermediate to the race; nothing is entered in Races.
                 UseSimulatorTiming(vm, 2);
                 vm.Series.Location = "Unsaved place";
                 await vm.Timing.StartTimingAsync();

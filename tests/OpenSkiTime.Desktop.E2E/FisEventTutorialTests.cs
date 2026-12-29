@@ -72,7 +72,7 @@ public sealed class FisEventTutorialTests
             var name = app.Field("SERIES NAME *");
             video.Camera(s_seriesPage, 0);
             video.Hover(name, "event");
-            video.Hover(app.Button("Competitions"), "races");
+            video.Hover(app.Button("Races"), "races");
         });
         video.Step("key", () =>
         {
@@ -120,13 +120,13 @@ public sealed class FisEventTutorialTests
             video.Hover(app.Field("SERIES NAME *"), "fields");
             video.Reveal(() => video.Click(app.Button("Create series file"), "create"), () => SaveDialog(app) is not null, "save dialog",
                 () => names.SaveDialog(SaveDialog(app)!));
-            // The new event opens Competitions by itself, with the names of the technical delegates.
+            // The new event opens Races by itself, with the names of the technical delegates.
             SaveSeries(app, video, file, names);
             if (!app.Window.Title.StartsWith(file, StringComparison.OrdinalIgnoreCase)) { throw new InvalidOperationException("The event was created at an unexpected path."); }
         });
         video.Step("competitions", () =>
         {
-            video.Hover(app.Button("Competitions"), "competitions");
+            video.Hover(app.Button("Races"), "competitions");
             var list = app.ById("CompetitionsGrid");
             video.Camera(new System.Drawing.Rectangle(0, 72, 1400, 300), 0);
             video.Hover(list, "list");

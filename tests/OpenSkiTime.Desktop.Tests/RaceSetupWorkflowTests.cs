@@ -149,7 +149,7 @@ public partial class DesktopWorkflowTests
                 fisStore: new FisLocalStore(folder), recentSeriesStore: new RecentSeriesStore(folder));
             await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
 
-            // An unsaved edit of another competition in Competitions is kept; Race setup does not take over the editor.
+            // An unsaved edit of another competition in Races is kept; Race setup does not take over the editor.
             await vm.Navigation.ShowCompetitionsCommand.ExecuteAsync(null);
             vm.Competitions.SelectedCompetition = vm.Series.Competitions.Single(x => x.Id == second.Id);
             vm.Competitions.CompetitionName = "Club SL renamed";

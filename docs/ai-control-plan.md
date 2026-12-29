@@ -354,7 +354,7 @@ openskitime-ai/
   evals/                                       synthetic tasks and expected end states
 ```
 
-- The operator says: "Take OpenSkiTime AI into use from github.com/tnakeli/openskitime-ai." An agent with a shell checks that the application is installed, asks the operator to turn on AI control, registers the MCP server with the client's own command, installs the skills and runs `openskitime doctor`.
+- The operator says “Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.” Codex and Claude Code use the CLI by default. Setup checks access with `openskitime doctor`, installs the skills and saves the verified CLI path. Only an explicit MCP request adds `-EnableMcp` to register a local server.
 - In ordinary Claude Desktop chat the operator installs the `.mcpb` package from the repository's releases. A chat without a shell cannot install it.
 - The CLI and MCP server ship **with the application**, so their version always matches. The repository states the lowest supported application version, and its CI checks the skills against that version and the newest one ([section 6](#keeping-the-cli-mcp-and-documentation-up-to-date)).
 - Skills describe work and judgement, not command syntax; for syntax they point to `openskitime describe`.

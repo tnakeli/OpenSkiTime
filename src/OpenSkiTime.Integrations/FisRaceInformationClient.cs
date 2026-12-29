@@ -16,7 +16,7 @@ public sealed partial class FisRaceInformationClient(HttpClient client)
     {
         ArgumentNullException.ThrowIfNull(race);
         if (race.FisCode is not { Length: 4 } || !race.FisCode.All(char.IsAsciiDigit))
-        { throw new DomainValidationException("Enter a four-digit FIS codex in Competitions first."); }
+        { throw new DomainValidationException("Enter a four-digit FIS codex in Races first."); }
         if (string.IsNullOrWhiteSpace(apiKey)) { throw new DomainValidationException("Save the FIS API key in Settings first."); }
         if (apiKey.Any(char.IsWhiteSpace))
         { throw new DomainValidationException("FIS credentials cannot contain whitespace. Check Settings."); }
@@ -62,7 +62,7 @@ public sealed partial class FisRaceInformationClient(HttpClient client)
         if (value.Id <= 0 || value.Codex != codex || value.SeasonCode != season || value.Date != race.Date
             || !string.Equals(value.EventCode, discipline, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(value.PlaceNationCode, nation, StringComparison.OrdinalIgnoreCase))
-        { throw new DomainValidationException("FIS codex, season, date, discipline or nation differs from this race. Review Competitions before importing."); }
+        { throw new DomainValidationException("FIS codex, season, date, discipline or nation differs from this race. Review Races before importing."); }
     }
 
 }

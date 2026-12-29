@@ -101,7 +101,7 @@ public static class FisUploadOutcomes
         if (comment.Contains("not found", StringComparison.OrdinalIgnoreCase))
         {
             return test ? "In test mode FIS knows only the reserved codices. Use Simulate success to test the whole route."
-                : "FIS does not know this race codex. Check the codex in Competitions.";
+                : "FIS does not know this race codex. Check the codex in Races.";
         }
         if (comment.Contains("Not allowed", StringComparison.OrdinalIgnoreCase))
         {

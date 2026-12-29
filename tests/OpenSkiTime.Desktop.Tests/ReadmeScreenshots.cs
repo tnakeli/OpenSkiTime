@@ -91,7 +91,8 @@ public partial class DesktopWorkflowTests
             using var vm = new DesktopViewModels(workspace, new FileDialogsStub { OpenPath = file, NewPath = file, BackupPath = file + ".backup" },
                 fisStore: cache, recentSeriesStore: new RecentSeriesStore(root),
                 categoryRulePresetStore: new CategoryRulePresetStore(root), timingPreferencesStore: new TimingPreferencesStore(root),
-                reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root));
+                reportDefaultsStore: new TimingReportDefaultsStore(root), timingDeviceCache: new FisTimingDeviceCache(root),
+                uiPreferencesStore: new(root), deviceCatalog: new FakeDeviceCatalog());
             await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             vm.Window.FileLabel = @"C:\Demo\Northern Alpine Weekend.ost";
             var window = new MainWindow { DataContext = vm, WindowState = WindowState.Normal, Width = 1440, Height = 520 };
@@ -199,6 +200,14 @@ public partial class DesktopWorkflowTests
                 Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
                 window.Height = 980;
                 CaptureDraw(window, output, "11-pdf-factory.png");
+
+                await vm.Navigation.ShowSettingsTabAsync(Array.IndexOf(MainWindow.SettingsTabs, "AI control"));
+                await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
+                Assert.True(vm.Control.AiControlEnabled, vm.Control.AiControlStatus);
+                Assert.False(vm.Control.AiChangesEnabled);
+                window.Width = 1220;
+                CaptureDraw(window, output, "14-ai-control.png", captureHeight: 510);
+                await vm.Control.ToggleAiControlCommand.ExecuteAsync(null);
             }
             finally { window.Close(); }
         }

@@ -46,7 +46,7 @@ public sealed class FullRaceVideoTests
                 documents.Hide();
                 t.App.Maximize();
                 // The local live page opens before the draw and follows the race from there.
-                t.Office.Navigate("Competitions");
+                t.Office.Navigate("Races");
                 live = KioskBrowser.Open(t.App, "BrowserProfile", LiveTutorialTests.StartLocalLive(t.App), LiveTutorialTests.PageTitle);
                 live.Hide();
                 t.App.Maximize();

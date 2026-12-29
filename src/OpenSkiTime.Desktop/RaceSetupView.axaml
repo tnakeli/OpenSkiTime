@@ -32,7 +32,7 @@
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <Panel>
           <TextBlock Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding !IsSetupCompetitionEditor}"
-                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Competitions to edit this race here." />
+                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Races to edit this race here." />
           <StackPanel Classes="tabPage" IsVisible="{Binding IsSetupCompetitionEditor}">
             <TextBlock Text="{Binding SetupCompetitionProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,*,*,*,*,*,*,*,*,*,*,*" ColumnSpacing="12">
@@ -100,7 +100,7 @@
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <Panel>
           <TextBlock Classes="supportingText" TextWrapping="Wrap" IsVisible="{Binding !IsSetupCompetitionEditor}"
-                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Competitions to edit this race here." />
+                     Text="The competition editor has unsaved changes of another competition. Save or discard them in Races to edit this race here." />
           <StackPanel Classes="tabPage" IsVisible="{Binding IsSetupCompetitionEditor}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="{Binding SetupCourseProgress.MissingText}" Classes="supportingText" TextWrapping="Wrap" VerticalAlignment="Center" />

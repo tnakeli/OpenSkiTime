@@ -74,7 +74,7 @@ public static class DrawPlanning
         var counts = entrants.GroupBy(x => x.Values.Gender).OrderBy(x => x.Key)
             .Select(x => $"{x.Count()} {(x.Key is null ? "without gender" : GenderLabels.Format(x.Key))}");
         return $"FIS competitions must contain either Men or Women; {label} has {string.Join(" and ", counts)} entered. "
-            + "Set the competition gender in Competitions or correct the entries in Competitors, then draw; nobody has been filtered out.";
+            + "Set the competition gender in Races or correct the entries in Competitors, then draw; nobody has been filtered out.";
     }
 
     // One saved FIS points list for the entered competitors, or why the draw cannot use one. Competitors without saved

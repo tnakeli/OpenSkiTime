@@ -8,7 +8,7 @@ On Windows the navy bar is the window's title bar: drag its empty area to move t
 
 With **Settings > About > Advanced > Enable advanced mode**, **Audit trail** appears immediately after **PDF Factory**. It keeps the shared competition/run context and works without an open series for existing-log inspection and support export. See [Audit trail and support bundles](audit-trail.md).
 
-Selecting a start-list run, timing run or results competition updates the shared competition context. Moving to Event series, Competitions, Competitors or Settings retains the active competition. Editing its name updates the shared heading when the saved series is reloaded. Closing the series clears the selection and name.
+Selecting a start-list run, timing run or results competition updates the shared competition context. Moving to Event series, Races, Competitors or Settings retains the active competition. Editing its name updates the shared heading when the saved series is reloaded. Closing the series clears the selection and name.
 
 The window title displays the open series file path, or OpenSkiTime when no file is open. Start lists and Timing do not repeat the competition/run/codex heading inside their content; operational state and draw help remain visible, and while Timing is open the right of the status bar shows the selected competitor (the one the status actions DNS, DNF, DSQ and NPS apply to, or how many are selected) followed by the timing summary (starters, on course, finished).
 

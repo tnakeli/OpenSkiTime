@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile, copyFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { offersAiControl } from './ai-control.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 // OPENSKITIME_WEBSITE_DIST lets the tests build into a temporary folder instead of website/dist.
@@ -69,15 +70,15 @@ const pages = [
 ];
 const alternates = { en: '/', fi: '/fi/' };
 // Pages with a translation: each declares both languages. The landing pages also carry the software's structured data.
-const translations = [alternates, { en: '/tutorials/', fi: '/fi/opetusvideot/' }];
+const translations = [alternates, { en: '/tutorials/', fi: '/fi/opetusvideot/' }, { en: '/ai/', fi: '/fi/tekoaly/' }];
 // Breadcrumb names for the pages below the English home page.
-const crumbs = { tutorials: 'Tutorials', 'fi-tutorials': 'Opetusvideot', download: 'Download', guide: 'Getting started', 'live-api': 'Live API', privacy: 'Privacy', 'code-signing': 'Code signing policy' };
+const crumbs = { ai: 'AI control', 'fi-ai': 'Tekoäly', tutorials: 'Tutorials', 'fi-tutorials': 'Opetusvideot', download: 'Download', guide: 'Getting started', 'live-api': 'Live API', privacy: 'Privacy', 'code-signing': 'Code signing policy' };
 const text = {
   en: { skip: 'Skip to content', home: 'OpenSkiTime home', nav: 'Main navigation', features: ['/#workflow', 'Features'], guide: 'Get started', tutorials: ['/tutorials/', 'Tutorials'], download: 'Download', other: ['/fi/', 'fi', 'FI', 'Suomeksi'], tagline: 'Made for the people behind the race.', license: 'Open source · MIT license', maintainedBy: 'Maintained by', liveApi: 'Live API', privacy: 'Privacy', signing: 'Code signing', licenseLink: 'License', issue: 'Report an issue', vulnerability: 'Report a vulnerability', source: 'Source code' },
   fi: { skip: 'Siirry sisältöön', home: 'OpenSkiTime etusivu', nav: 'Päävalikko', features: ['/fi/#ominaisuudet', 'Ominaisuudet'], guide: 'Opas', tutorials: ['/fi/opetusvideot/', 'Opetusvideot'], download: 'Lataa', other: ['/', 'en', 'EN', 'In English'], tagline: 'Tehty kilpailujen tekijöille.', license: 'Avoin lähdekoodi · MIT-lisenssi', maintainedBy: 'Ylläpitäjä', liveApi: 'Live API (en)', privacy: 'Tietosuoja (en)', signing: 'Koodin allekirjoitus (en)', licenseLink: 'Lisenssi', issue: 'Ilmoita ongelmasta', vulnerability: 'Ilmoita haavoittuvuudesta', source: 'Lähdekoodi' }
 };
-const header = t => `<a class="skip" href="#main">${t.skip}</a>
-<header class="site-header"><div class="shell header-inner"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}" aria-label="${t.home}"><img src="/favicon.svg" width="34" height="34" alt="">OpenSkiTime<span class="brand-dot">.</span></a><nav aria-label="${t.nav}"><a href="${t.features[0]}">${t.features[1]}</a><a href="/guide/">${t.guide}</a><a href="${t.tutorials[0]}">${t.tutorials[1]}</a><a href="${repo}">GitHub <span aria-hidden="true">↗</span></a><a href="${t.other[0]}" hreflang="${t.other[1]}" lang="${t.other[1]}" title="${t.other[3]}" aria-label="${t.other[2]} · ${t.other[3]}">${t.other[2]}</a><a class="nav-download" href="/download/">${t.download} <span aria-hidden="true">↓</span></a></nav></div></header>`;
+const header = (t, translation) => `<a class="skip" href="#main">${t.skip}</a>
+<header class="site-header"><div class="shell header-inner"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}" aria-label="${t.home}"><img src="/favicon.svg" width="34" height="34" alt="">OpenSkiTime<span class="brand-dot">.</span></a><nav aria-label="${t.nav}"><a href="${t.features[0]}">${t.features[1]}</a><a href="/guide/">${t.guide}</a><a href="${t.tutorials[0]}">${t.tutorials[1]}</a><a href="${repo}">GitHub <span aria-hidden="true">↗</span></a><a href="${translation?.[t.other[1]] ?? t.other[0]}" hreflang="${t.other[1]}" lang="${t.other[1]}" title="${t.other[3]}" aria-label="${t.other[2]} · ${t.other[3]}">${t.other[2]}</a><a class="nav-download" href="/download/">${t.download} <span aria-hidden="true">↓</span></a></nav></div></header>`;
 const footer = t => `<footer class="site-footer"><div class="shell footer-top"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}">OpenSkiTime<span class="brand-dot">.</span></a><p>${t.tagline}</p></div><div class="shell footer-bottom"><span>${t.license} · ${t.maintainedBy} ${maintainer.name}, <a href="mailto:${maintainer.email}">${maintainer.email}</a></span><nav aria-label="Footer"><a href="/live-api/">${t.liveApi}</a><a href="/privacy/">${t.privacy}</a><a href="/code-signing/">${t.signing}</a><a href="${repo}/blob/master/LICENSE">${t.licenseLink}</a><a href="${repo}/issues">${t.issue} ↗</a><a href="${repo}/security/advisories/new">${t.vulnerability} ↗</a><a href="${repo}">${t.source} ↗</a>${social.map(s => `<a href="${s.url}">${s.name} ↗</a>`).join('')}</nav></div></footer>`;
 
 // One source for the visible FAQ and its FAQPage structured data, so search and answer engines read the same text visitors do.
@@ -116,6 +117,16 @@ if (process.env.OPENSKITIME_RELEASE_FILE) {
 const asset = release?.assets?.find(a => a.name === `OpenSkiTime-${release.tag_name.slice(1)}-win-x64-setup.exe`);
 if (release && !asset) throw new Error('Release has no Windows installer.');
 const preview = release?.prerelease === true;
+const showAi = offersAiControl(release);
+const releaseContent = source => source.replace(/\{\{#ai\}\}([\s\S]*?)\{\{\/ai\}\}/g, showAi ? '$1' : '');
+if (showAi) {
+  pages.push(
+    ['ai', '/ai/', 'en', 'AI control for alpine ski races · OpenSkiTime', 'Connect an AI assistant to OpenSkiTime on Windows. Check a start list, review a redraw and see who changed the race data.'],
+    ['fi-ai', '/fi/tekoaly/', 'fi', 'Tekoäly ajanottajan apuna · OpenSkiTime', 'Ota tekoäly käyttöön OpenSkiTimessa. Tarkista lähtölista, kokeile uusinta-arvonnan hylkäämistä ja seuraa kilpailun muutoshistoriaa.']
+  );
+  faq.en.push(['Can I use an AI assistant during a race?', 'Yes. In Settings → AI control you can let a local client read the open race. Changes require separate access. While a racer is on course, only the operator in OpenSkiTime can leave Timing, stop capture or change runs. A cloud assistant needs internet access. You can run the race offline without AI.']);
+  faq.fi.push(['Voinko käyttää tekoälyä kilpailun aikana?', 'Kyllä. Voit antaa samalla koneella toimivalle ohjelmalle lukuoikeuden kohdassa Settings → AI control. Muutoksiin tarvitaan erillinen lupa. Kun laskija on radalla, vain ajanottaja voi poistua ajanotosta, pysäyttää sen tai vaihtaa kierrosta OpenSkiTimessa. Pilvipalvelua käyttävä avustaja tarvitsee verkkoyhteyden. Kilpailun voi hoitaa ilman tekoälyä ja verkkoyhteyttä.']);
+}
 // The update manifest (docs/automatic-updates-plan.md) is offered only for a stable release and carries no URLs.
 let updateManifest = null;
 if (asset && !preview) {
@@ -173,7 +184,8 @@ const software = lang => ({
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       downloadUrl: `${site}/download/`, screenshot: image, image,
       ...(release ? { softwareVersion: release.tag_name.slice(1) } : {}),
-      featureList: ['Competitor registration and Excel paste', 'FIS points list lookup', 'Start list draw', 'ALGE Timy, MT1 and ALGE Results timing input', 'Classification with audit history', 'Race points and FIS penalty calculation', 'FIS XML results and timing report', 'PDF start lists and results', 'Live results in the browser', 'Offline race operation'],
+      featureList: ['Competitor registration and Excel paste', 'FIS points list lookup', 'Start list draw', 'ALGE Timy, MT1 and ALGE Results timing input', 'Classification with audit history', 'Race points and FIS penalty calculation', 'FIS XML results and timing report', 'PDF start lists and results', 'Live results in the browser', 'Offline race operation',
+        ...(showAi ? ['Optional local AI control through CLI and MCP with operator approvals'] : [])],
       keywords: 'ski race timing software, alpine ski timing, ski racing results, FIS timing, ALGE timing, live results',
       author: { '@id': `${site}/#maintainer` }, maintainer: { '@id': `${site}/#maintainer` },
       sameAs: [repo, ...social.map(s => s.url)]
@@ -204,6 +216,15 @@ const subpage = (name, route, title, description, lang) => ({
 });
 
 await mkdir(path.join(output, 'assets'), { recursive: true });
+const aiImage = '14-ai-control.png';
+if (showAi) {
+  await copyFile(path.join(root, '..', 'docs', 'screenshots', aiImage), path.join(output, 'assets', aiImage));
+} else {
+  // A local rebuild can switch back from a new release to an older one in the same folder.
+  for (const file of ['ai/index.html', 'fi/tekoaly/index.html', 'assets/' + aiImage]) {
+    await rm(path.join(output, file), { force: true });
+  }
+}
 for (const name of ['site.css', 'favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'robots.txt', 'staticwebapp.config.json', 'indexnow-key.txt']) {
   await copyFile(path.join(root, name), path.join(output, name));
 }
@@ -225,7 +246,7 @@ await writeFile(path.join(apiOutput, 'openapi.json'), `${JSON.stringify(openApi,
 const example = file => `<details class="example"><summary>Show ${file}</summary><pre><code>${escape(apiSource[file].trimEnd())}</code></pre></details><p><a href="${repo}/blob/master/website/live-api/${file}">${file} on GitHub ↗</a></p>`;
 for (const [name, route, lang, title, description] of pages) {
   const t = text[lang];
-  const content = (await readFile(path.join(root, 'pages', `${name}.html`), 'utf8')).replace('{{download}}', download).replace('{{faq}}', faqHtml(lang)).replace('{{video}}', videoHtml(lang)).replace('{{liveVideo}}', liveVideoHtml(lang)).replace('{{editingVideo}}', editingVideoHtml).replace('{{tutorials}}', tutorialsHtml(lang))
+  const content = releaseContent(await readFile(path.join(root, 'pages', `${name}.html`), 'utf8')).replace('{{download}}', download).replace('{{faq}}', faqHtml(lang)).replace('{{video}}', videoHtml(lang)).replace('{{liveVideo}}', liveVideoHtml(lang)).replace('{{editingVideo}}', editingVideoHtml).replace('{{tutorials}}', tutorialsHtml(lang))
     .replaceAll('{{version}}', version ? ' ' + escape(version) : '')
     .replace(/\{\{example:([\w.-]+)\}\}/g, (_, file) => example(file));
   const translated = Object.values(alternates).includes(route);
@@ -251,7 +272,7 @@ for (const [name, route, lang, title, description] of pages) {
     `<link rel="stylesheet" href="/site.css">`,
     ...(translated ? [jsonLd(software(lang))] : crumbs[name] ? [jsonLd(subpage(name, route, title, description, lang))] : [])
   ].join('');
-  const html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}</head><body>${header(t)}<main id="main">${content}</main>${footer(t)}</body></html>\n`;
+  const html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}</head><body>${header(t, translation)}<main id="main">${content}</main>${footer(t)}</body></html>\n`;
   const target = name === 'index' || name === '404' ? output : path.join(output, ...route.split('/').filter(Boolean));
   await mkdir(target, { recursive: true });
   await writeFile(path.join(target, name === '404' ? '404.html' : 'index.html'), html);
@@ -265,10 +286,10 @@ await writeFile(path.join(output, 'sitemap.xml'), `<?xml version="1.0" encoding=
 const releaseLine = asset
   ? `- Current release: ${release.tag_name}${preview ? ' (development preview)' : ''}; Windows installer: ${asset.browser_download_url}`
   : '- Current release: no published Windows installer yet; run from source (https://openskiti.me/guide/#from-source)';
-const llms = (await readFile(path.join(root, 'llms.txt'), 'utf8')).replace('{{release}}', releaseLine);
+const llms = releaseContent(await readFile(path.join(root, 'llms.txt'), 'utf8')).replace('{{release}}', releaseLine);
 await writeFile(path.join(output, 'llms.txt'), llms);
 const plain = html => html.replace(/<pre><code>([\s\S]*?)<\/code><\/pre>/g, (_, code) => `\n\`\`\`\n${code}\n\`\`\`\n`).replace(/<a href="([^"]+)">([^<]*)<\/a>/g, '[$2]($1)').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-const guideSource = await readFile(path.join(root, 'pages', 'guide.html'), 'utf8');
+const guideSource = releaseContent(await readFile(path.join(root, 'pages', 'guide.html'), 'utf8'));
 const guideText = [...guideSource.matchAll(/<article id="[^"]+">[\s\S]*?<h2>([\s\S]*?)<\/h2>([\s\S]*?)<\/article>/g)]
   .map(([, heading, body]) => `### ${plain(heading)}\n\n${[...body.matchAll(/<p>([\s\S]*?)<\/p>|<pre>[\s\S]*?<\/pre>/g)].map(m => plain(m[1] ?? m[0])).join('\n\n')}`).join('\n\n');
 const faqText = lang => faq[lang].map(([q, a]) => `### ${q}\n\n${a}`).join('\n\n');

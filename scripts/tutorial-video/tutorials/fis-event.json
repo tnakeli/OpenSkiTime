@@ -70,8 +70,8 @@
     },
     {
       "id": "competitions",
-      "fi": "{competitions}Competitions-välilehdellä ovat nyt {list}kaikki kahdeksan kilpailua, samassa tapahtumassa.",
-      "en": "The {competitions}Competitions tab now has {list}all eight races, in the same event."
+      "fi": "{competitions}Races-välilehdellä ovat nyt {list}kaikki kahdeksan kilpailua, samassa tapahtumassa.",
+      "en": "The {competitions}Races tab now has {list}all eight races, in the same event."
     },
     {
       "id": "course",
