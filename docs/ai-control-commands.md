@@ -595,7 +595,7 @@ Apply a reviewed table containing only new competitors.
 
 ## `import.apply`
 
-Apply a reviewed table including changes to existing competitors.
+Apply a reviewed table. Updating only Points for clear matches skips desktop approval.
 
 **Approval** · `openskitime import apply`
 

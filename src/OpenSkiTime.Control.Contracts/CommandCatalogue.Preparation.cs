@@ -167,7 +167,7 @@ public static partial class CommandCatalogue
             path, bibRace, s_limit, s_cursor);
         yield return new("import.add", RiskClass.Change, "Apply a reviewed table containing only new competitors.", Saved,
             RequestId, Basis("import.preview"), path, bibRace, review);
-        yield return new("import.apply", RiskClass.Approval, "Apply a reviewed table including changes to existing competitors.", Saved,
+        yield return new("import.apply", RiskClass.Approval, "Apply a reviewed table. Updating only Points for clear matches skips desktop approval.", Saved,
             RequestId, Basis("import.preview"), path, bibRace, review);
 
         CommandParameter other = new("path", ParameterKind.Text, "Absolute local path of another .ost file. Omit for the open event. Other files require change access.");

@@ -818,6 +818,58 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, true); }
     }
 
+    [AvaloniaTheory]
+    [InlineData("cli")]
+    [InlineData("mcp")]
+    public async Task AiControlPointsOnlyImportUsesTheExactPreviewWithoutAnApprovalCard(string channel)
+    {
+        var root = Directory.CreateTempSubdirectory("ost-matched-points-");
+        try
+        {
+            var file = Path.Combine(root.FullName, "race.ost");
+            var date = new DateOnly(2026, 10, 3);
+            var codes = Enumerable.Range(1001, 20).ToArray();
+            await using (var seed = new SeriesWorkspace(new SqliteSeriesFileStore()))
+            {
+                var series = await seed.CreateAsync(file, new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+                var entries = "Code\tSurname\n" + string.Join("\n", codes.Select(code => $"{code}\tNORTH"));
+                var rows = TsvExchange.Preview(entries, series, await seed.ReadCompetitorDeskAsync());
+                await seed.ApplyImportAsync(new(series.Id, series.Revision, rows.SourceHash,
+                    rows.Rows.Select(x => new ImportCommitRow(null, x.Values, [])).ToArray()));
+            }
+
+            var local = Path.Combine(root.FullName, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = file }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            try
+            {
+                await using var client = new RaceClient(local, channel);
+                await client.InitializeAsync();
+                var path = Path.Combine(root.FullName, "points.tsv");
+                await File.WriteAllTextAsync(path, "Code\tPoints\n" + string.Join("\n", codes.Select(code => $"{code}\t42.80")));
+                var preview = await client.CallAsync("import.preview", new { path });
+                Assert.Equal(20, preview.Result!.Value.GetProperty("context").GetProperty("matches").GetInt32());
+                await File.AppendAllTextAsync(path, "\n");
+                await client.CallAsync("import.apply", new { path, basis = preview.Basis, request_id = Guid.NewGuid() },
+                    expectedError: ControlErrors.Conflict);
+                preview = await client.CallAsync("import.preview", new { path });
+                await client.CallAsync("import.apply", new { path, basis = preview.Basis, request_id = Guid.NewGuid() });
+                vm.Control.RefreshApproval();
+                Assert.Null(vm.Control.Approval);
+                var desk = await workspace.ReadCompetitorDeskAsync();
+                Assert.Equal(20, desk.Competitors.Count);
+                Assert.All(desk.Competitors, c => Assert.Equal(42.80m, desk.FisPointsOf(c.Id)!.All));
+            }
+            finally { Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage); }
+        }
+        finally { root.Delete(true); }
+    }
+
     [AvaloniaFact]
     public async Task AiControlApprovedPointsImportClearsTheHighlightOnTheVisibleCell()
     {
@@ -858,7 +910,7 @@ public partial class DesktopWorkflowTests
                 }
                 Assert.DoesNotContain("changed", PointsCell().Classes);
                 var path = Path.Combine(root, "points.tsv");
-                await File.WriteAllTextAsync(path, "Code\tPoints\n9999901\t42.80");
+                await File.WriteAllTextAsync(path, "Code\tPoints\tClub\n9999901\t42.80\tNew club");
                 var preview = await ControlCall(local, "import.preview", new { path });
                 Assert.Null(preview.Error);
                 var id = Guid.NewGuid();

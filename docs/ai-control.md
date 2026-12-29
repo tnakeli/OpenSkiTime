@@ -108,7 +108,7 @@ Ski-Alp-Pro is a test import for advanced mode. Close Timing and the source even
 
 Save a tab-separated table as a local UTF-8 `.tsv` file. A file can contain up to 5,000 competitors, 256 columns and 1 MiB. Use `import.preview` with its absolute path and inspect all pages. File previews require change access. A missing column or blank cell keeps the saved value. A tilde (`~`) clears a value where supported. Correct ambiguous identities in the source before going further.
 
-Use the preview's `basis`, file path and competition for the change. Use `import.add` for new competitors only. Use `import.apply` to update existing records. When `needsReview` is true, check the notes, matches and clears before setting `reviewed` to true. A changed file or event invalidates the preview, including while approval is pending.
+Use the preview's `basis`, file path and competition for the change. Use `import.add` for new competitors only. Use `import.apply` to update existing records. A Points update skips the desktop approval card when all rows match, no entry or bib is supplied, no other field changes and the preview has no warnings, notes or clears. Keep using `run_with_approval` in MCP. When `needsReview` is true, check the notes, matches and clears before setting `reviewed` to true. A changed file or event invalidates the preview, including while approval is pending.
 
 ## Start lists
 
@@ -250,10 +250,10 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/FIS competition save` | Save the competition returned by FIS | `fis.save` | Change | ControlChangeTests |
 | `UI/Registration changes` | Accept reviewed registration changes | `fissi.apply` | Approval | ControlChangeTests |
 | `UI/Competitor context menu` | Add competitors or change participation | `competitors.save` | Change | ControlChangeTests |
-| `UI/Competitor paste` | Apply a reviewed table to existing rows | `import.apply` | Approval | ControlChangeTests |
+| `UI/Competitor paste` | Apply a reviewed table to existing rows (unambiguous points-only updates skip the card) | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor deletion` | Remove a selected competitor and their entries | `competitors.remove` | Approval | ControlChangeTests |
 | `UI/Import preview` | Review matches, blanks, entries and explicit clears | `import.preview` | Read | ControlReadTests |
-| `UI/Apply import` | Apply an accepted preview including changes to saved competitors | `import.apply` | Approval | ControlChangeTests |
+| `UI/Apply import` | Apply an accepted preview to saved competitors (unambiguous points-only updates skip the card) | `import.apply` | Approval | ControlChangeTests |
 | `UI/Competitor grid` | Edit a row and recalculate its category | `competitors.save` | Change | ControlChangeTests |
 | `UI/Competitor late entry` | Add a late entry to an existing start list | `timing.late-entry` | Change | ControlChangeTests |
 | `UI/Race information dialog` | Edit a run's start, course, setter and weather | `raceinfo.run` | Change | ControlChangeTests |
