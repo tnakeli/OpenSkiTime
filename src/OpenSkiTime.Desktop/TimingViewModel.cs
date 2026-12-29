@@ -612,8 +612,26 @@ public sealed partial class TimingViewModel(DesktopViewModels views, SeriesWorks
     {
         var refreshing = IsRefreshingTimingUi;
         IsRefreshingTimingUi = true;
-        try { RefreshTimingCore(); }
-        finally { RefreshRunningTimes(); RefreshTimestamps(); RefreshBackupMonitor(); RefreshHandTimes(); Views.TimingSettings.RefreshTimingRoleSignals(); IsRefreshingTimingUi = refreshing; if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); } }
+        var previous = _shownTiming;
+        try
+        {
+            RefreshTimingCore();
+            RefreshRunningTimes();
+            RefreshTimestamps();
+            RefreshBackupMonitor();
+            RefreshHandTimes();
+            Views.TimingSettings.RefreshTimingRoleSignals();
+        }
+        catch
+        {
+            _shownTiming = previous; // retry the failed snapshot on the next tick
+            throw;
+        }
+        finally
+        {
+            IsRefreshingTimingUi = refreshing;
+            if (!refreshing) { OnPropertyChanged(nameof(IsRefreshingTimingUi)); }
+        }
     }
 
     private void RefreshTimingCore()

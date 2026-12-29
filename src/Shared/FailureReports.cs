@@ -41,7 +41,7 @@ internal static class FailureReports
     }
 
     internal static bool Save(string component, string origin, Exception? error, string context, DateTimeOffset now,
-        string? directory = null)
+        string? directory = null, Guid? reportId = null)
     {
         try
         {
@@ -58,7 +58,7 @@ internal static class FailureReports
             text.AppendLine(context);
             if (error != null) { AppendException(text, error, 0); }
             var bytes = Encoding.UTF8.GetBytes(text.ToString());
-            var path = Path.Combine(directory, "failure-" + Guid.NewGuid().ToString("N") + ".txt");
+            var path = Path.Combine(directory, "failure-" + (reportId ?? Guid.NewGuid()).ToString("N") + ".txt");
             using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, Math.Min(bytes.Length, MaximumBytes));

@@ -95,15 +95,19 @@ public sealed partial class TimingRoleEditor : ObservableObject
 
     private static AlgeResultsDevice Unlisted(string id) => new(id, "not in account list", "");
 
+    private AlgeResultsDevice[] _listedDevices = [];
+
     public void SetAlgeDevices(IReadOnlyList<AlgeResultsDevice> devices)
     {
         ArgumentNullException.ThrowIfNull(devices);
-        var list = devices.ToList();
+        var listed = devices.DistinctBy(x => x.Id, StringComparer.Ordinal).ToArray();
+        var list = listed.ToList();
         // Keep a configured ID visible even when the account no longer lists it.
         if (AlgeDeviceId.Trim().Length != 0 && list.Count != 0 && !list.Any(x => x.Id == AlgeDeviceId.Trim()))
         { list.Add(Unlisted(AlgeDeviceId.Trim())); }
         // An empty or different account comes from an account edit. A selection keeps the same listed devices.
-        var accountChanged = !AlgeDevices.Where(x => x != Unlisted(x.Id)).SequenceEqual(devices);
+        var accountChanged = !_listedDevices.SequenceEqual(listed);
+        _listedDevices = listed;
         AlgeDevices.Sync(list, immediate: accountChanged);
         if (!accountChanged) { return; }
         OnPropertyChanged(nameof(ShowAlgeDeviceList)); OnPropertyChanged(nameof(ShowAlgeDeviceText)); OnPropertyChanged(nameof(SelectedAlgeDevice));

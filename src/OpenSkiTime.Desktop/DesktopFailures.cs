@@ -14,7 +14,48 @@ internal sealed class DesktopFailures : IDisposable
 {
     private readonly string _directory;
     private readonly DesktopSession _session;
-    private readonly ConcurrentDictionary<string, int> _counts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Occurrences> _counts = new(StringComparer.Ordinal);
+
+    private sealed class Occurrences
+    {
+        private Guid _id;
+        private int _count;
+        private DateTimeOffset _first;
+        private readonly Lock _gate = new();
+
+        internal (int Count, bool Saved) Record(string directory, string origin, Exception error, string context)
+        {
+            lock (_gate)
+            {
+                var count = ++_count;
+                var now = DateTimeOffset.Now;
+                if (_id != Guid.Empty && now - _first < TimeSpan.FromMinutes(1) && Append(directory, count, now)) { return (count, true); }
+                _first = now;
+                _id = Guid.NewGuid();
+                var saved = FailureReports.Save("Desktop", origin, error, $"Occurrence {count}\n" + context, now, directory, _id);
+                return (count, saved);
+            }
+        }
+
+        // Flush the occurrence before returning. A repeated error needs neither another stack nor a directory scan.
+        private bool Append(string directory, int count, DateTimeOffset now)
+        {
+            try
+            {
+                var path = Path.Combine(directory, $"failure-{_id:N}.txt");
+                if (((File.GetAttributes(directory) | File.GetAttributes(path)) & FileAttributes.ReparsePoint) != 0) { return false; }
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
+                var line = System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"\nOccurrence {count} at {now:O}\n"));
+                if (file.Length + line.Length > FailureReports.MaximumBytes) { return false; }
+                file.Position = file.Length;
+                file.Write(line);
+                file.Flush(true);
+                if (count % 60 == 0) { FailureReports.Prune(directory, now); }
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
+    }
     private readonly Queue<string> _history = new();
     private readonly List<IDisposable> _handlers = [];
     private readonly DispatcherTimer _heartbeat = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -28,15 +69,22 @@ internal sealed class DesktopFailures : IDisposable
     // DispatcherTimer runs through a dispatcher operation whose exception can be stored in its task.
     // Handle a synchronous tick here so reporting never depends on garbage collection.
     internal static EventHandler TimerTick(Action tick, DesktopFailures? failures = null,
-        [System.Runtime.CompilerServices.CallerMemberName] string caller = "") => (_, _) =>
+        [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
-        try { tick(); }
-        catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
+        long retryAfter = 0;
+        return (_, _) =>
         {
-            if ((failures ?? App.Failures) is not { } target) { throw; }
-            target.Report(error, "Timer " + caller);
-        }
-    };
+            if (Environment.TickCount64 < retryAfter) { return; }
+            try { tick(); }
+            catch (Exception error) when (error is not OutOfMemoryException and not AccessViolationException)
+            {
+                if ((failures ?? App.Failures) is not { } target) { throw; }
+                target.Report(error, "Timer " + caller);
+                // Back off only this failed refresh. Device readers, writers and other timers continue.
+                retryAfter = Environment.TickCount64 + 1000;
+            }
+        };
+    }
 
     internal static async Task ObserveAsync(Task task, DesktopFailures? failures = null,
         [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
@@ -135,15 +183,14 @@ internal sealed class DesktopFailures : IDisposable
     {
         try
         {
-            var fingerprint = $"{error.GetType().FullName} {error.TargetSite?.DeclaringType?.FullName} {error.TargetSite?.Name}";
-            var count = _counts.AddOrUpdate(fingerprint, 1, (_, old) => old + 1);
+            var fingerprint = $"{origin} {error.GetType().FullName} {error.TargetSite?.DeclaringType?.FullName} {error.TargetSite?.Name}";
+            var occurrences = _counts.GetOrAdd(fingerprint, static _ => new());
             if (Dispatcher.UIThread.CheckAccess())
             {
                 try { Snapshot(); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { /* Use the last good snapshot. */ }
             }
-            var saved = FailureReports.Save("Desktop", origin, error, $"Occurrence {count}\n" + Volatile.Read(ref _snapshot),
-                DateTimeOffset.Now, _directory);
+            var (count, saved) = occurrences.Record(_directory, origin, error, Volatile.Read(ref _snapshot));
             if (origin == "Unhandled exception") { return; }
             var action = _timingProblem || error is IOException or SeriesFileException
                 ? "Check timing reception and saving. Compare device memory with saved impulses. "

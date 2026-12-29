@@ -6,7 +6,7 @@ History and local failure reports are saved whether advanced mode is on or off.
 
 ## When something goes wrong
 
-An unexpected interface error leaves capture and publishing running. Check the current action and reopen the affected view. A single notice counts repeated errors. If receiving or saving is in doubt, compare the saved timestamps with the clock memory before resuming race decisions. An error report never confirms a save.
+An unexpected interface error leaves capture and publishing running. Check the current action and reopen the affected view. A single notice counts repeated errors. Repeats within one minute append the new count and time to the same report. A failed refresh waits a second before it retries. If receiving or saving is in doubt, compare the saved timestamps with the clock memory before resuming race decisions. An error report never confirms a save.
 
 After an unclean exit the next start shows the last known activity time. A power cut or a forced stop can leave only this evidence. **Create debug bundle** works from the notice without a series, network connection or advanced mode. In **Audit trail → Diagnostics**, refresh and select a failure to inspect and copy its details. A clean exit in a second window does not clear another session's marker.
 

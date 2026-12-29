@@ -32,7 +32,7 @@ public sealed class ChoiceList<T> : ObservableCollection<T> where T : notnull
         {
             if (!Contains(item)) { Add(item); }
         }
-        if (_pending is null && this.SequenceEqual(wanted)) { return; }
+        if (_pending is null && Count == wanted.Length) { return; }
         if (_pending is null)
         {
             Dispatcher.UIThread.Post(() =>
@@ -53,9 +53,9 @@ public sealed class ChoiceList<T> : ObservableCollection<T> where T : notnull
         }
         for (var i = 0; i < wanted.Length; i++)
         {
-            var index = IndexOf(wanted[i]);
-            if (index < 0) { Insert(i, wanted[i]); }
-            else if (index != i) { Move(index, i); }
+            // Even after the popup has closed a Move can clear SelectedValue. Keep surviving
+            // devices in their original order when USB discovery returns them in a different order.
+            if (!Contains(wanted[i])) { Insert(Math.Min(i, Count), wanted[i]); }
         }
     }
 }

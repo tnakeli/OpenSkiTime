@@ -37,7 +37,11 @@ internal sealed class DesktopSession(string directory) : IDisposable
                     notice += fields.Length == 3 && fields[2] == "timing" ? " Check device memory for missing impulses."
                         : " If timing was active, check device memory for missing impulses.";
                     notices.Add(notice);
-                    FailureReports.Save("Desktop", "Interrupted session", null, notice, last, directory);
+                    if (!FailureReports.Save("Desktop", "Interrupted session", null, notice, last, directory))
+                    {
+                        notices.Add("Could not save the interruption report. Check local storage. Recovery will retry at the next start.");
+                        continue;
+                    }
                     if (fields.Length == 3 && int.TryParse(fields[0], out var pid) && DateTimeOffset.TryParseExact(fields[1], "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var started))
                     { _ = ReadWindowsEventsAsync(directory, pid, started, now); }
                     file.Delete();

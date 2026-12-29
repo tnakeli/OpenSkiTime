@@ -63,10 +63,27 @@ public partial class DesktopWorkflowTests
             timer.Tick += DesktopFailures.TimerTick(() => { timer.Stop(); throw new InvalidOperationException(); }, failures);
             timer.Start();
             await BenchUntilAsync(vm, () => !timer.IsEnabled);
-            Assert.Equal(4, FailureReports.Files(folder).Length);
+            var reports = FailureReports.Files(folder);
+            Assert.Equal(3, reports.Length);
+            Assert.Contains(reports, file => File.ReadAllText(file.FullName).Contains("Occurrence 2 at", StringComparison.Ordinal));
             await DesktopFailures.ObserveAsync(Task.Run(() => throw new FormatException()), failures);
-            Assert.Equal(5, FailureReports.Files(folder).Length);
-            await device.SendAsync(" 0003 C1 12:00:30.0000\r");
+            Assert.Equal(4, FailureReports.Files(folder).Length);
+            await BenchUntilAsync(vm, () => vm.Timing.TimestampRows.Count == 2);
+            void BrokenRow(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) =>
+                throw new InvalidOperationException("Synthetic failure refreshing timestamps");
+            // A drag postpones rebuilding timestamps while the writer and real timer keep running.
+            vm.Timing.IsTimingDragging = true;
+            vm.Timing.TimestampRows.CollectionChanged += BrokenRow;
+            try
+            {
+                await device.SendAsync(" 0003 C1 12:00:30.0000\r");
+                await BenchUntilAsync(vm, () => workspace.Timing!.SavedPackets == 3 && workspace.Timing.Pending == 0);
+                DesktopFailures.TimerTick(() => vm.Timing.IsTimingDragging = false, failures)(null, EventArgs.Empty);
+                Assert.False(vm.Timing.IsRefreshingTimingUi);
+                Assert.Equal(5, FailureReports.Files(folder).Length);
+            }
+            finally { vm.Timing.TimestampRows.CollectionChanged -= BrokenRow; }
+            vm.Timing.RefreshTiming();
             await BenchUntilAsync(vm, () => vm.Timing.TimestampRows.Count == 3 && workspace.Timing!.Pending == 0);
             Assert.Equal(3, (await workspace.ReadTimingAsync(workspace.Timing!.ListId!.Value)).Packets.Count);
             Assert.Equal(connections, device.Opened);
@@ -100,6 +117,14 @@ public partial class DesktopWorkflowTests
             failures.Attach(vm, workspace);
             Assert.Contains("closed unexpectedly", vm.AuditTrail.FailureNotice, StringComparison.Ordinal);
             Assert.Contains("device memory", vm.AuditTrail.FailureNotice, StringComparison.Ordinal);
+            vm.AuditTrail.SelectedAuditTab = 2;
+            await vm.AuditTrail.RefreshAuditCommand.ExecuteAsync(null);
+            var report = Assert.Single(vm.AuditTrail.AuditLogEvents, item => item.Event == "Radio · Unhandled exception");
+            vm.AuditTrail.SelectedLocalAuditLog = new("not-a-worker.log", 0);
+            var reading = vm.AuditTrail.ShowLocalAuditLogCommand.ExecuteAsync(null);
+            vm.AuditTrail.SelectedDiagnostic = report;
+            await reading;
+            Assert.Contains("Sequence contains no elements", vm.AuditTrail.AuditEnvironment, StringComparison.Ordinal);
             var window = new MainWindow { DataContext = vm, Width = 980, Height = 680, WindowState = WindowState.Normal };
             window.Show();
             try

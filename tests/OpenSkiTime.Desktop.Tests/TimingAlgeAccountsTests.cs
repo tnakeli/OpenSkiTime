@@ -90,6 +90,7 @@ public partial class DesktopWorkflowTests
             row.AlgeDeviceId = "100000009";
             vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("100000002", "Start", "MT1"));
             vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("100000001", "Finish", "MT1"));
+            vm.TimingSettings.AlgeAccounts[0].Devices.Add(new("100000001", "Finish", "MT1")); // duplicate in a device response
             row.Channel = 1; // any role edit refreshes the shared lists
             Assert.Equal(["100000002", "100000001", "100000009"], row.AlgeDevices.Select(x => x.Id));
 

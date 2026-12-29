@@ -37,6 +37,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     private AuditCursor? _auditCursor;
     private AuditCursor? _auditNext;
     private int _auditGeneration;
+    private int _diagnosticRequest;
     private int _auditDetailGeneration;
     private AuditQuery? _auditPageQuery;
     private string? _auditFile;
@@ -153,6 +154,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     partial void OnIncludeFailuresChanged(bool value) => OnPropertyChanged(nameof(DebugBundlePreview));
     partial void OnSelectedDiagnosticChanged(SupportLogEvent? value)
     {
+        _diagnosticRequest++;
         if (value is not null) { AuditEnvironment = value.Details ?? $"{value.At:O} · {value.Component} · {value.Event}"; }
     }
     partial void OnDebugLogWindowChanged(DebugLogWindow value)
@@ -258,6 +260,8 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
                 var directory = Exporter.DiagnosticsDirectory;
                 var failures = await Task.Run(() => SupportDiagnostics.ReadFailures(directory, query.From ?? now.AddHours(-24), query.Until ?? now), cancel.Token);
                 if (generation != _auditGeneration || workspace.FilePath != file) { return; }
+                _diagnosticRequest++;
+                SelectedDiagnostic = null;
                 AuditLogEvents.Clear();
                 foreach (var item in failures.Concat(logs.Events).OrderByDescending(x => x.At)
                     .Where(e => (e.Event + " " + e.Component).Contains(query.Search, StringComparison.OrdinalIgnoreCase))) { AuditLogEvents.Add(item); }
@@ -337,14 +341,16 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     [RelayCommand] private async Task ShowLocalAuditLogAsync()
     {
         if (SelectedLocalAuditLog is not { } file) { return; }
+        SelectedDiagnostic = null;
+        var request = ++_diagnosticRequest;
         var generation = _auditGeneration;
         try
         {
             var content = await Task.Run(() => SupportDiagnostics.ReadLocalFileAsync(SupportDiagnostics.WorkerLogDirectory, file));
-            if (generation == _auditGeneration && IsAuditDiagnostics) { AuditEnvironment = content; }
+            if (generation == _auditGeneration && request == _diagnosticRequest && IsAuditDiagnostics) { AuditEnvironment = content; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { if (generation == _auditGeneration) { AuditEnvironment = "Original log unavailable. Refresh the log list and try again."; } }
+        { if (generation == _auditGeneration && request == _diagnosticRequest) { AuditEnvironment = "Original log unavailable. Refresh the log list and try again."; } }
     }
     [RelayCommand] private void OpenDebugBundleFolder()
     {
