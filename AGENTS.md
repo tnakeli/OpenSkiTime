@@ -26,6 +26,8 @@
 
 - Person name rule, everywhere a person is shown (desktop views, live page, PDF reports): surname in bold capitals, then the first name in regular weight ("**KORPI** Sofia"). Desktop grids use `local:CompetitorNameColumn` (one column) or `local:SurnameColumn` (separate surname column) and `local:CompetitorNameBlock` outside grids; the live page uses `personName()`; PDF tables use `PersonName`. Row models carry `Surname` and `FirstName` next to the plain `Name` used for sorting, filters and copying. The official FIS form replicas (timing report form, referee report) keep the FIS layout.
 
+For the public website and its inputs outside website/, including public documentation, releases, images and workflows, follow [website/AGENTS.md](website/AGENTS.md).
+
 Desktop UI guidelines are in `src/OpenSkiTime.Desktop/AGENTS.md`.
 
 Pull requests may also come from the maintainer's agent factory, which is maintained outside this repository. When you run inside the factory, the approved work order defines the scope of the task.

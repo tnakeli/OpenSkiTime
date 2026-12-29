@@ -61,6 +61,9 @@ jobs:
       - run: node website/check.mjs
       - run: node --test scripts/tests/*.test.mjs
       - run: node --test website/tests/*.test.mjs
+      - run: npm ci --ignore-scripts --prefix website/quality
+      - name: Audit mobile and desktop accessibility and SEO
+        run: node website/quality/check.mjs
   live-api:
     name: Live API
     runs-on: ubuntu-24.04
