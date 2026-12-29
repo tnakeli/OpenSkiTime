@@ -99,11 +99,12 @@ public partial class DesktopWorkflowTests
             try
             {
                 SelectTimingSettingsTab(window);
-                foreach (var id in new[] { "100000002", "100000009", "100000001" })
+                foreach (var id in new[] { "100000002", "100000001" })
                 {
                     ChooseInOpenList(window, window.GetVisualDescendants().OfType<ComboBox>().First(x => x.IsEffectivelyVisible && ReferenceEquals(x.ItemsSource, row.AlgeDevices)),
                         row.AlgeDevices.Single(x => x.Id == id));
                     Assert.Equal(id, row.AlgeDeviceId);
+                    Assert.DoesNotContain(row.AlgeDevices, x => x.Id == "100000009");
                     Assert.Equal(id, window.GetVisualDescendants().OfType<ComboBox>().Where(x => ReferenceEquals(x.ItemsSource, row.AlgeDevices))
                         .Select(x => (x.SelectedItem as AlgeResultsDevice)?.Id).First());
                 }
@@ -129,8 +130,24 @@ public partial class DesktopWorkflowTests
         var popup = TopLevel.GetTopLevel(item)!;
         popup.UpdateLayout(); AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         var point = item.TranslatePoint(new Point(item.Bounds.Width / 2, item.Bounds.Height / 2), popup)!.Value;
-        popup.MouseDown(point, MouseButton.Left); popup.MouseUp(point, MouseButton.Left);
+        // Avalonia commits the selection before closing the popup. Any index shift here can
+        // silently select the next entry even when no exception reaches the test runner.
+        var source = list.ItemsSource;
+        var before = list.Items.Cast<object>().ToArray();
+        var changed = false;
+        void Check(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (list.IsDropDownOpen) { changed = true; }
+        }
+        var observed = source as System.Collections.Specialized.INotifyCollectionChanged;
+        if (observed is not null) { observed.CollectionChanged += Check; }
+        try { popup.MouseDown(point, MouseButton.Left); popup.MouseUp(point, MouseButton.Left); }
+        finally { if (observed is not null) { observed.CollectionChanged -= Check; } }
+        Assert.False(changed, $"The list changed during selection in {list.Name}.");
+        Assert.Same(source, list.ItemsSource);
+        Assert.Contains(entry, before);
         Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
         Assert.False(list.IsDropDownOpen);
+        Assert.Equal(entry, list.SelectedItem);
     }
 }

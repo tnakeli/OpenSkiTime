@@ -87,8 +87,9 @@ public partial class DesktopWorkflowTests
             vm.Series.StartDateText = "01.12.2030"; window.UpdateLayout();
             Assert.Equal(["2026/27", "2029/30", "2030/31", "2031/32"], seriesSeason.Items.OfType<string>());
             Assert.Equal("2026/27", vm.Series.Season); Assert.Equal("2026/27", seriesSeason.Text);
-            seriesSeason.Text = "2030/31";
+            ChooseInOpenList(window, seriesSeason, "2030/31");
             Assert.Equal("2030/31", vm.Series.Season);
+            Assert.DoesNotContain("2026/27", vm.Series.SeriesSeasonChoices);
 
             // The FIS calendar, the series form, its actions and the header row share the page edges.
             vm.Series.IsSeriesCalendarOpen = true; window.UpdateLayout();
@@ -102,7 +103,34 @@ public partial class DesktopWorkflowTests
             vm.Series.SeriesCalendarSeason = "2020"; window.UpdateLayout();
             Assert.Contains("2020", calendarSeason.Items.OfType<string>());
             Assert.Equal("2020", calendarSeason.SelectedItem);
+            CheckSeasons(calendarSeason, value => vm.Series.SeriesCalendarSeason = value, () => vm.Series.SeriesCalendarSeason);
+            vm.Navigation.ShowCompetitionsCommand.Execute(null);
+            vm.Competitions.CompetitionDateText = "12.12.2026";
+            CheckSeasons(season, value => vm.Competitions.CompetitionSeason = value, () => vm.Competitions.CompetitionSeason);
+            await vm.RaceSetup.ShowRaceSetupCommand.ExecuteAsync(null);
+            window.UpdateLayout();
+            var setup = window.GetVisualDescendants().OfType<ComboBox>().Single(x =>
+                x.IsEffectivelyVisible && ReferenceEquals(x.ItemsSource, vm.Competitions.CompetitionSeasonChoices));
+            CheckSeasons(setup, value => vm.Competitions.CompetitionSeason = value, () => vm.Competitions.CompetitionSeason);
             window.Close();
+
+            void CheckSeasons(ComboBox picker, Action<string> select, Func<string> read)
+            {
+                foreach (var stale in new[] { "2000", "2099" })
+                {
+                    for (var index = 0; index < 3; index++)
+                    {
+                        select(stale);
+                        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                        Assert.Equal(stale, picker.SelectedItem);
+                        var normal = picker.Items.Cast<string>().Where(x => x != stale).ToArray();
+                        Assert.Equal(3, normal.Length);
+                        ChooseInOpenList(window, picker, normal[index]);
+                        Assert.Equal(normal[index], read());
+                        Assert.Equal(normal, picker.Items.Cast<string>());
+                    }
+                }
+            }
         }
         finally { Directory.Delete(folder, true); }
     }

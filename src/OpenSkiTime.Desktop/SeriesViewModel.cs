@@ -340,37 +340,28 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     /// Season labels around the series start date for the editable series season field. The typed season is always
     /// one of them: removing the selected item would make the combo box clear the operator's text.
     /// </summary>
-    public ObservableCollection<string> SeriesSeasonChoices { get; } = new(FisReferenceData.SeriesSeasonChoices(DateOnly.FromDateTime(DateTime.Today)));
+    public ChoiceList<string> SeriesSeasonChoices { get; } = new(FisReferenceData.SeriesSeasonChoices(DateOnly.FromDateTime(DateTime.Today)));
 
-    partial void OnStartDateTextChanged(string value) => SyncSeriesSeasonChoices();
+    partial void OnStartDateTextChanged(string value) => SyncSeriesSeasonChoices(dateChanged: true);
     partial void OnSeasonChanged(string value) => SyncSeriesSeasonChoices();
 
-    private void SyncSeriesSeasonChoices()
+    private void SyncSeriesSeasonChoices(bool dateChanged = false)
     {
         DateOnly? date = DateOnly.TryParseExact(StartDateText, s_dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
             ? parsed : null;
         var wanted = FisReferenceData.SeriesSeasonChoices(date).ToList();
         if (!string.IsNullOrWhiteSpace(Season) && !wanted.Contains(Season)) { wanted.Add(Season); }
         wanted.Sort(StringComparer.Ordinal);
-        SyncInPlace(SeriesSeasonChoices, wanted);
+        SeriesSeasonChoices.Sync(wanted, immediate: dateChanged, newValue: Season);
     }
 
     /// <summary>
     /// FIS calendar seasons around today, plus the season being browsed, so the calendar season choice never loses
     /// its selection.
     /// </summary>
-    public ObservableCollection<string> SeriesCalendarSeasonChoices { get; } = new(FisReferenceData.SeasonChoices(DateOnly.FromDateTime(DateTime.Today), null));
+    public ChoiceList<string> SeriesCalendarSeasonChoices { get; } = new(FisReferenceData.SeasonChoices(DateOnly.FromDateTime(DateTime.Today), null));
 
     partial void OnSeriesCalendarSeasonChanged(string value)
-        => SyncInPlace(SeriesCalendarSeasonChoices, FisReferenceData.SeasonChoices(DateOnly.FromDateTime(DateTime.Today), value));
-
-    // Brings a choice list to the wanted items without clearing it, so an item that stays is never deselected.
-    internal static void SyncInPlace(ObservableCollection<string> items, IReadOnlyList<string> wanted)
-    {
-        foreach (var stale in items.Where(x => !wanted.Contains(x)).ToArray()) { items.Remove(stale); }
-        for (var i = 0; i < wanted.Count; i++)
-        {
-            if (i >= items.Count || items[i] != wanted[i]) { items.Insert(i, wanted[i]); }
-        }
-    }
+        => SeriesCalendarSeasonChoices.Sync(FisReferenceData.SeasonChoices(DateOnly.FromDateTime(DateTime.Today), value),
+            newValue: value);
 }
