@@ -2,11 +2,11 @@
   <h1><span class="eyebrow">OpenSkiTime 0.8.0 ja uudemmat</span>Tekoäly ajanottajan apuna.</h1>
   <p><strong>OpenSkiTime toimii täysin ilman tekoälyä.</strong> Voit hoitaa kilpailun paikan päällä myös ilman internetyhteyttä.</p>
   <p>Jos haluat helpottaa kilpailun järjestämistä, voit antaa tekoälyavustajan hoitaa rutiinitöitä. Se voi esimerkiksi perustaa kilpailut kilpailuohjelman pohjalta ja koota osallistujalistan seurojen lähettämistä tiedostoista.</p>
-  <div class="actions"><a class="button" href="#examples">Katso esimerkit <span aria-hidden="true">↓</span></a><a class="text-link" href="#access">Ota tekoäly käyttöön ↓</a></div>
+  <div class="actions"><a class="button" href="#examples">Katso esimerkit <span aria-hidden="true">↓</span></a><a class="text-link" href="#access">Ota tekoäly käyttöön <span aria-hidden="true">↓</span></a></div>
 </section>
 <section class="shell guide-layout section ai-guide">
   <nav class="guide-nav" aria-label="Tekoälyn käyttö">
-    <a href="#engine">01 · Ajanottamoottori</a>
+    <a href="#engine">01 · Ajanottomoottori</a>
     <a href="#examples">02 · Käyttöesimerkit</a>
     <a href="#access">03 · Käyttöoikeudet</a>
     <a href="#connect">04 · Avustajan yhdistäminen</a>
@@ -18,20 +18,21 @@
   <div class="prose">
     <article id="engine">
       <span class="feature-number">01 / NÄIN SE TOIMII</span>
-      <h2>Yksi ajanottamoottori. Monta tapaa käyttää sitä.</h2>
-      <p><strong>OpenSkiTime on ajanottamoottori. Tekoäly on yksi tapa käyttää sitä.</strong> Voit tehdä osan töistä itse käyttöliittymässä ja pyytää avustajaa hoitamaan loput. Sinä ja avustaja käytätte samaa kilpailutiedostoa.</p>
+      <h2>Yksi ajanottomoottori. Monta tapaa käyttää sitä.</h2>
+      <p><strong>OpenSkiTime on ajanottomoottori. Tekoäly on yksi tapa käyttää sitä.</strong> Voit tehdä osan töistä itse käyttöliittymässä ja pyytää avustajaa hoitamaan loput. Sinä ja avustaja käytätte samaa kilpailutiedostoa.</p>
       <p>Voit arpoa lähtölistan painamalla <strong>Draw</strong> tai pyytämällä avustajaa arpomaan sen. Kummassakin tapauksessa OpenSkiTime tekee arvonnan kilpailun sääntöjen mukaan. Näet valmiin listan heti <strong>Start lists</strong> -näkymässä.</p>
       <p><strong>Kilpailun ajantasaiset tiedot ovat aina OpenSkiTimessa.</strong> Jos muutat lähtönumeroa itse, vanhassa keskusteluviestissä näkyy vielä edellinen numero. Pyydä avustajaa lukemaan lista uudelleen, niin se saa tuoreen tiedon.</p>
       <h3>Mistä OpenSkiTime huolehtii?</h3>
+      <p class="notice-strong">OpenSkiTime{{version}} on tarkoitettu kilpailuissa testattavaksi B-järjestelmänä. Käytä kilpailussa erillistä ensisijaista ajanottojärjestelmää.</p>
       <ul>
         <li>OpenSkiTime pitää kirjaa kilpailuista, kilpailijoista ja lähtölistoista.</li>
         <li>Se tallentaa ajanottolaitteiden alkuperäiset aikaleimat, soveltaa kilpailusääntöjä ja laskee tulokset.</li>
-        <li><strong>PDF Factory</strong> tuottaa viralliset PDF-asiakirjat, kuten lähtölistat, tulosluettelot ja ajanottoraportit.</li>
-        <li>FIS-kilpailuissa voit lähettää viralliset tulokset ja ajanottoraportit suoraan OpenSkiTimesta FIS:n järjestelmiin.</li>
-        <li><strong>Live Timing</strong> näyttää tulokset reaaliajassa paikallisverkossa tai internetissä. FIS-kilpailuissa voit julkaista ajat myös FIS Live Timingissa.</li>
+        <li><strong>PDF Factory</strong> tuottaa lähtölistat ja ajanottoraportit PDF-tiedostoina. Hyväksytyistä tuloksista voit tehdä virallisen tulosluettelon.</li>
+        <li>Voit lähettää viralliset tulokset ja ajanottoraportit suoraan FIS:n järjestelmiin. Tarvitset lähetysoikeudet ja asetuksiin tallennetun <strong>FIS Member Section token</strong> -tunnisteen.</li>
+        <li><strong>Live Timing</strong> näyttää tulokset reaaliajassa. <strong>Local</strong> avaa tulospalvelun vain ajanottokoneella. Verkkojulkaisuun tarvitset <strong>Cloud</strong>-palvelun julkaisuavaimen. FIS-kilpailuissa voit käyttää myös FIS Live Timingia kilpailun tunnuksilla.</li>
         <li>OpenSkiTime tallentaa muutokset kilpailutiedoston muutoshistoriaan.</li>
       </ul>
-      <p><strong>Ajanotto jatkuu, vaikka suljet avustajan tai internetyhteys katkeaa.</strong> Myös paikallinen tulospalvelu toimii ilman internetiä. Verkkoyhteyttä tarvitset pilvipohjaiseen tekoälyyn, FIS-lähetyksiin ja tulosten julkaisemiseen internetissä.</p>
+      <p><strong>Ajanotto jatkuu, vaikka suljet avustajan tai internetyhteys katkeaa.</strong> Myös ajanottokoneen paikallinen tulospalvelu toimii ilman internetiä. Verkkoyhteyttä tarvitset pilvipohjaiseen tekoälyyn, FIS-lähetyksiin ja tulosten julkaisemiseen internetissä.</p>
     </article>
     <article id="examples">
       <span class="feature-number">02 / KÄYTTÖESIMERKKEJÄ</span>
@@ -71,7 +72,7 @@
     <article id="connect">
       <span class="feature-number">04 / KÄYTTÖÖNOTTO</span>
       <h2>Yhdistä avustaja.</h2>
-      <p>Pidä OpenSkiTime auki. Komentorivityökalu (CLI) ja MCP-palvelin tulevat ohjelman mukana. Kumpikin ottaa paikallisen yhteyden avoimeen OpenSkiTime-ikkunaan.</p>
+      <p>Pidä OpenSkiTime auki. Avustaja käyttää OpenSkiTimen tekoälyrajapintaa ohjelman mukana tulevan komentorivityökalun (CLI) tai MCP-palvelimen kautta. Kumpikin ottaa paikallisen yhteyden avoimeen OpenSkiTime-ikkunaan.</p>
       <h3>Codex ja Claude Code</h3>
       <p>Avaa keskustelu, jossa avustaja voi käyttää tietokoneesi komentoriviä. Jos käytät ChatGPT:tä, avaa tätä varten Codex. Kopioi keskusteluun seuraava asennuspyyntö.</p>
       <p class="ai-prompt" lang="en">Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.</p>
@@ -100,7 +101,6 @@
       <p class="ai-prompt">Ketkä ovat vielä radalla? Onko jo maaliin tulleilla laskijoilla aikoja, jotka vaativat tarkistusta?</p>
       <p>Kun laskija on radalla, vain ajanottaja voi poistua ajanotosta, pysäyttää sen tai vaihtaa kierrosta OpenSkiTimessa.</p>
       <p>Tarkista ajanottoraportista, mitkä ajat avustaja on syöttänyt. <strong>Raportin vahvistaminen edellyttää aina hyväksyntääsi.</strong> Jos FIS-lähetyksen lopputulos jäi epäselväksi, tarkista alkuperäisen lähetyksen tila ennen kuin harkitset uutta lähetystä.</p>
-      <p>OpenSkiTime{{version}} on tarkoitettu kilpailuissa testattavaksi B-järjestelmänä. Käytä kilpailussa erillistä ensisijaista ajanottojärjestelmää.</p>
     </article>
     <article id="history">
       <span class="feature-number">07 / MUUTOSHISTORIA</span>

@@ -2,7 +2,7 @@
   <h1><span class="eyebrow">OpenSkiTime 0.8.0 and later</span>AI in the race office.</h1>
   <p><strong>You can run an entire race in OpenSkiTime without AI.</strong> You can also work offline at the venue.</p>
   <p>Want to spend less time on race administration? An AI assistant can take care of routine tasks like setting up races from a weekend programme or combining entry lists from several clubs.</p>
-  <div class="actions"><a class="button" href="#examples">See examples <span aria-hidden="true">↓</span></a><a class="text-link" href="#access">Set up your assistant ↓</a></div>
+  <div class="actions"><a class="button" href="#examples">See examples <span aria-hidden="true">↓</span></a><a class="text-link" href="#access">Set up your assistant <span aria-hidden="true">↓</span></a></div>
 </section>
 <section class="shell guide-layout section ai-guide">
   <nav class="guide-nav" aria-label="AI control">
@@ -23,15 +23,16 @@
       <p>Click <strong>Draw</strong> or ask your assistant to draw the start list. Either way, OpenSkiTime runs the draw according to the race rules. The new list appears in <strong>Start lists</strong>.</p>
       <p><strong>OpenSkiTime is the single source of truth for your race.</strong> If you change a bib yourself, an earlier chat message will still show the old number. Ask the assistant to read the list again to get the current bib.</p>
       <h3>What does OpenSkiTime do?</h3>
+      <p class="notice-strong">At races, use OpenSkiTime{{version}} for testing as a B system. Keep a separate primary timing system in operation.</p>
       <ul>
         <li>OpenSkiTime manages races, competitors and start lists.</li>
         <li>It records the original timestamps from your timing devices, applies the race rules and calculates results.</li>
-        <li><strong>PDF Factory</strong> produces official PDFs, including start lists, results and timing reports.</li>
-        <li>For FIS races, you can submit official results and timing reports directly from OpenSkiTime to FIS.</li>
-        <li><strong>Live Timing</strong> shows results in real time on a local network or online. For FIS races, you can also publish to FIS Live Timing.</li>
+        <li><strong>PDF Factory</strong> creates start lists and timing reports as PDFs. Once the results are approved, you can generate the official results PDF.</li>
+        <li>For FIS races, you can submit official results and timing reports directly to FIS with the required permissions and a FIS Member Section token saved in Settings.</li>
+        <li><strong>Live Timing</strong> shows results in real time. <strong>Local</strong> serves results only on the timing computer. Publish online with a <strong>Cloud</strong> publishing key or, for FIS races, with the race credentials for FIS Live Timing.</li>
         <li>OpenSkiTime records changes in the race file’s audit history.</li>
       </ul>
-      <p><strong>Timing continues if you close your assistant or lose your internet connection.</strong> Live results on your local network keep working, too. You need internet access for cloud assistants, FIS submissions and publishing results online.</p>
+      <p><strong>Timing continues if you close your assistant or lose your internet connection.</strong> Local live results on the timing computer keep working, too. You need internet access for cloud assistants, FIS submissions and publishing results online.</p>
     </article>
     <article id="examples">
       <span class="feature-number">02 / EXAMPLES</span>
@@ -71,7 +72,7 @@
     <article id="connect">
       <span class="feature-number">04 / SETUP</span>
       <h2>Connect your assistant.</h2>
-      <p>Keep OpenSkiTime open. The command-line interface (CLI) and the MCP server come with OpenSkiTime. Both connect locally to the open window.</p>
+      <p>Keep OpenSkiTime open. Your assistant can use OpenSkiTime’s AI interface through the built-in command-line tool (CLI) or MCP server. Both connect locally to the open window.</p>
       <h3>Codex and Claude Code</h3>
       <p>Start a conversation where the assistant can use your computer’s command line. If you use ChatGPT, open Codex for this step. Paste the following request into the chat.</p>
       <p class="ai-prompt">Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.</p>
@@ -100,7 +101,6 @@
       <p class="ai-prompt">Who is still on course? Do any of the finishers have times that need a closer look?</p>
       <p>While a racer is on course, only the operator in OpenSkiTime can leave Timing, stop capture or change runs.</p>
       <p>Check the timing report to see which times the assistant entered. <strong>Certifying the report always requires your approval.</strong> If the outcome of a FIS submission is unclear, check the status of the original submission before considering another attempt.</p>
-      <p>At races, use OpenSkiTime{{version}} for testing as a B system. Keep a separate primary timing system in operation.</p>
     </article>
     <article id="history">
       <span class="feature-number">07 / CHANGE HISTORY</span>
