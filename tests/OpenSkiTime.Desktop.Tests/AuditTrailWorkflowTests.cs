@@ -169,7 +169,7 @@ public partial class DesktopWorkflowTests
             var inside = FormattableString.Invariant($"{now.UtcDateTime:O} {token:N} 10:11:12.3");
             var outside = FormattableString.Invariant($"{now.AddHours(-2).UtcDateTime:O} {token:N} 08:11:12.3");
             await File.WriteAllLinesAsync(Path.Combine(logs, $"timy-{Guid.NewGuid():N}.log"), [outside, "PRIVATE-SECRET", inside]);
-            var exporter = new DebugBundleExporter(new SqliteAuditTrailReader(), logs, logs);
+            var exporter = new DebugBundleExporter(new SqliteAuditTrailReader(), logs, logs, new AdvancingBundleClock(now));
             var destination = Path.Combine(root, "bundle.zip");
             var result = await exporter.ExportAsync(destination, new(path, false, now.AddHours(-1), now.AddHours(1)));
             Assert.True(result.Bytes > 0);
@@ -408,9 +408,9 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, true); }
     }
 
-    private sealed class AdvancingBundleClock : TimeProvider
+    private sealed class AdvancingBundleClock(DateTimeOffset? start = null) : TimeProvider
     {
-        private long _ticks = new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero).Ticks;
+        private long _ticks = (start ?? new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)).Ticks;
         public override DateTimeOffset GetUtcNow() => new(Interlocked.Increment(ref _ticks), TimeSpan.Zero);
     }
 

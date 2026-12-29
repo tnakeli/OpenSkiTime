@@ -6,7 +6,7 @@ A Timy can send its running time ten times a second. OpenSkiTime keeps these dis
 
 Some clock readings are timing evidence. The series keeps the initial readings, hourly boundaries, the last before another record, clock discontinuities and readings needed for reconnects, run changes and printed device memory. This lets a transferred file replay without the log. When a new capture ends unexpectedly and its latest clock reference is a USB display, the final reading may have been buffered. The next session uses a separate clock so the operator can review any time spanning the interruption. Clean stops flush the last reading. Earlier files retain their original reconnect rule. Saved packet counts reflect committed journal entries only. Previously saved files keep all their original packets.
 
-The log in `%LocalAppData%\OpenSkiTime\diagnostics` holds up to 14 days of display diagnostics within a 64 MiB limit. It records UTC receive time, a random connection identifier and the displayed time. A busy or unavailable disk can leave gaps in this optional log. Saving a debug bundle includes readings from the selected log window. Nothing is uploaded automatically.
+The log in `%LocalAppData%\OpenSkiTime\diagnostics` holds up to 14 days of display diagnostics within a 64 MiB limit. Each log part reserves up to 1 MiB, so frequent reconnections can shorten the retained history. It records UTC receive time, a random connection identifier and the displayed time. A busy or unavailable disk can leave gaps in this optional log. Saving a debug bundle includes readings from the selected log window. Nothing is uploaded automatically.
 
 ## Open the race
 

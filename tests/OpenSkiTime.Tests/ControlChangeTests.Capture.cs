@@ -161,6 +161,8 @@ public sealed partial class ControlChangeTests
                 })
                 .Where(x => x.Kind == ObservationKind.Information && x.DeviceTicks.HasValue)
                 .OrderBy(x => x.PacketSequence).Select(x => x.DeviceTicks!.Value).ToArray();
+            Assert.True(session.Options.CheckInterruptedDisplay);
+            Assert.True(saved.Packets.Count < observed.Packets.Count, "No steady USB display sequence was reduced.");
             Assert.True(clocks.Length >= 120, $"Only {clocks.Length} running clock readings received.");
             for (var i = 1; i < clocks.Length; i++)
             { Assert.Equal(TimeSpan.TicksPerSecond, clocks[i] - clocks[i - 1]); }
@@ -190,6 +192,7 @@ public sealed partial class ControlChangeTests
 
     private sealed class ObservedDevice(ITimingSource source) : ITimingSource, IOrderedTimingSource
     {
+        public bool ProvidesTimyDisplays => source.ProvidesTimyDisplays;
         public List<TransportPacket> Packets { get; } = [];
 
         public Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct) =>

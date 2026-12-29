@@ -73,7 +73,7 @@ internal sealed class ClockContinuity
         // Heartbeats and explicit bibs carry no record number; the last known one stays.
         var number = observation.RecordNumber ?? (same ? last!.RecordNumber : null);
         _last[device] = new(session.Id, clock, ticks, packet.ReceivedAt, number,
-            packet.Protocol == "alge-timy-sdk/v1" && observation is { Kind: ObservationKind.Information, PhysicalChannel: null });
+            TimingProtocols.DecoderProtocol(packet.Protocol) == "alge-timy-sdk/v1" && observation is { Kind: ObservationKind.Information, PhysicalChannel: null });
         return clock == observation.ClockId ? observation : observation with { ClockId = clock };
     }
 

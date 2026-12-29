@@ -147,6 +147,8 @@ public interface ITimingStore
 
 public interface ITimingSource : IAsyncDisposable
 {
+    // Only sources that identify complete TimyDisplay packets can have a buffered clock reference.
+    bool ProvidesTimyDisplays => false;
     Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct);
 }
 
@@ -518,7 +520,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         }
         if (IsActive || _list is null) { throw new DomainValidationException("Choose a saved start list. Timing must have stopped before it starts again."); }
         var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x =>
-            x.Options is { ContinuesClock: true, ClockGroup: null, Simulation: false }
+            x.Source.ProvidesTimyDisplays && x.Options is { ContinuesClock: true, ClockGroup: null, Simulation: false }
                 ? x.Options with { CheckInterruptedDisplay = true } : x.Options).ToArray(), operatorName, _environment.Clock.GetUtcNow(), ct)).ToArray();
         if (sessions.Length != inputs.Count) { throw new SeriesFileException("The timing store did not open a session for every device."); }
         _sessions.AddRange(sessions);
@@ -585,6 +587,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         RunChange? change = null;
         var anchors = new TimingObservation?[sessions.Length];
         bool NeedsEvidence(int source) => _decoders.HasPendingInput
+            || sessions[source].Options is { ContinuesClock: true, ClockGroup: null, CheckInterruptedDisplay: false }
             || anchors[source] is { } anchor && _continuity.AwaitingDecision(sessions[source], anchor);
         void Display(CaptureInput input)
         {

@@ -66,7 +66,9 @@ internal sealed class OwnedFileHandle : IDisposable
             if (access == GenericRead || error is 2 or 3) { return null; }
             throw new IOException($"The file could not be opened (error {error}).");
         }
-        if (!TryIdentity(handle, out var information) || (information.FileAttributes & (ReparseAttribute | DirectoryAttribute)) != 0)
+        // A second hard link would have separate capture-lock and WAL paths.
+        if (!TryIdentity(handle, out var information) || (information.FileAttributes & (ReparseAttribute | DirectoryAttribute)) != 0
+            || (access == GenericRead && information.NumberOfLinks != 1))
         {
             handle.Dispose();
             return null;

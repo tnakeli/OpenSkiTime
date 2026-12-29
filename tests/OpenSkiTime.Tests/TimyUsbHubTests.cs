@@ -1020,6 +1020,15 @@ public sealed class TimyUsbHubTests : IDisposable
         var clocks = ReplayClocks(first);
         Assert.Equal(2, clocks.Length);
         Assert.NotEqual(clocks[0], clocks[1]);
+        // A delayed run switch marks the preceding USB input with +prior.
+        // This affects assignment, but the display still establishes a clock reference.
+        var normal = interrupted;
+        interrupted = normal with { Packets = normal.Packets.Select(x =>
+            x with { Protocol = x.Protocol + TimingProtocols.PriorRunSuffix }).ToArray() };
+        var switched = ReplayClocks(first);
+        Assert.Equal(2, switched.Length);
+        Assert.NotEqual(switched[0], switched[1]);
+        interrupted = normal;
         Assert.Single(ReplayClocks(first with { Options = first.Options with { CheckInterruptedDisplay = false } }).Distinct());
         Assert.Single(ReplayClocks(first with { CleanStop = true, StoppedAt = time.GetUtcNow() }).Distinct());
         await Send("10:00:00.3  \r", TimeSpan.FromMilliseconds(300));
@@ -1130,7 +1139,7 @@ public sealed class TimyUsbHubTests : IDisposable
             Assert.NotEmpty(before);
             Assert.Equal(before, Evidence(replay));
         }
-        var readings = TimyDisplayLog.Read(directory, begin, time.GetUtcNow()).Text;
+        var readings = TimyDisplayLog.Read(directory, begin, time.GetUtcNow(), time.GetUtcNow()).Text;
         if (brokenLog) { Assert.Empty(readings); }
         else
         {
@@ -1138,6 +1147,25 @@ public sealed class TimyUsbHubTests : IDisposable
             Assert.Contains("10:00:01.5", readings, StringComparison.Ordinal);
             Assert.DoesNotContain(TimyA, readings, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task DisplayRotationReservesSpaceForAnotherWindowsGrowingPart()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows file sharing.");
+        var time = new SteppedTime();
+        var now = time.GetUtcNow();
+        string Part() => Path.Combine(_library, $"timy-{Guid.NewGuid():N}.log");
+        using var writing = new FileStream(Part(), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        writing.SetLength(10);
+        File.WriteAllBytes(Part(), new byte[60]);
+        var log = new TimyDisplayLog(_library, time, maximumBytes: 512, partBytes: 256);
+        for (var i = 0; i < 3; i++) { log.Record(now, new TimeOnly(10, 0, i), Guid.Empty); }
+        await log.CompleteAsync();
+        writing.SetLength(256);
+        writing.Flush();
+        Assert.Contains("10:00:02.0", TimyDisplayLog.Read(_library, now, now, now).Text, StringComparison.Ordinal);
+        Assert.InRange(Directory.GetFiles(_library, "timy-*.log").Sum(x => new FileInfo(x).Length), 257, 512);
     }
 
     [Fact]
@@ -1155,7 +1183,8 @@ public sealed class TimyUsbHubTests : IDisposable
         await log.CompleteAsync();
         Assert.True(File.Exists(part));
         Assert.InRange(Directory.GetFiles(_library, "timy-*.log").Sum(x => new FileInfo(x).Length), 161, 512);
-        Assert.Contains("10:00:11.0", TimyDisplayLog.Read(_library, now, now).Text, StringComparison.Ordinal);
+        Assert.Contains("10:00:11.0", TimyDisplayLog.Read(_library, now, now, now).Text, StringComparison.Ordinal);
+        Assert.Empty(TimyDisplayLog.Read(_library, now, now, now.AddDays(15)).Text);
     }
 
     [Fact]
@@ -1179,7 +1208,7 @@ public sealed class TimyUsbHubTests : IDisposable
         File.WriteAllText(Part(), "untrusted text");
         using var locked = new FileStream(Part(), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         File.WriteAllText(Part(), new string('x', 1024 * 1024 + 1));
-        var (preview, incomplete) = TimyDisplayLog.Read(_library, now.AddSeconds(27), now.AddSeconds(27));
+        var (preview, incomplete) = TimyDisplayLog.Read(_library, now.AddSeconds(27), now.AddSeconds(27), now);
         Assert.True(incomplete);
         Assert.Contains("10:00:27.0", preview, StringComparison.Ordinal);
         Assert.Single(preview.Split('\n', StringSplitOptions.RemoveEmptyEntries));

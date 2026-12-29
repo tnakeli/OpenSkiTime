@@ -13,6 +13,7 @@ namespace OpenSkiTime.Devices;
 public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory = null, bool retry = false, TimeSpan? retryDelay = null,
     Func<string, string>? timyName = null) : ITimingSource, IOrderedTimingSource
 {
+    public bool ProvidesTimyDisplays => true;
     private volatile TimyUsbSubscription? _current;
     private readonly TimyDisplayLog _displays = TimyDisplayLog.Shared;
 

@@ -872,8 +872,10 @@ public partial class DesktopWorkflowTests
             }
             finally
             {
-                await vm.Window.PrepareWindowCloseAsync();
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
                 window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
             }
         }
         finally { Directory.Delete(root, true); }

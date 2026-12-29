@@ -59,7 +59,11 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
                         output?.Dispose();
                         output = null;
                         Directory.CreateDirectory(folder);
-                        Trim(folder, now, maximumBytes - partBytes);
+                        // Reserve a whole part under a cross-process lock. Another
+                        // active writer can keep appending until its own part is full.
+                        using var rotation = new FileStream(Path.Combine(folder, "timy-rotation.lock"),
+                            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        Trim(folder, now, maximumBytes - partBytes, partBytes);
                         var path = Path.Combine(folder, $"timy-{Guid.NewGuid():N}.log");
                         output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
                         nextCleanup = now.AddHours(1);
@@ -98,15 +102,15 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void Trim(string directory, DateTimeOffset now, long budget)
+    private static void Trim(string directory, DateTimeOffset now, long budget, int reservation = 0)
     {
         if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { throw new IOException("Linked diagnostics folder."); }
         var files = Parts(directory).OrderBy(x => x.LastWriteTimeUtc).ToArray();
-        var total = files.Sum(file => file.Length);
+        var total = files.Sum(file => Math.Max(file.Length, reservation));
         foreach (var file in files)
         {
             if (file.LastWriteTimeUtc >= now.UtcDateTime.AddDays(-14) && total <= budget) { break; }
-            var length = file.Length;
+            var length = Math.Max(file.Length, reservation);
             try { file.Delete(); total -= length; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -118,8 +122,9 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
 
     // Only re-emit complete, typed fields. A file dropped in the diagnostics
     // directory cannot put arbitrary text or device identifiers in an export.
-    public static (string Text, bool Incomplete) Read(string directory, DateTimeOffset from, DateTimeOffset until, CancellationToken ct = default)
+    public static (string Text, bool Incomplete) Read(string directory, DateTimeOffset from, DateTimeOffset until, DateTimeOffset now, CancellationToken ct = default)
     {
+        var oldest = now.AddDays(-14);
         var result = new StringBuilder();
         var incomplete = false;
         try
@@ -151,7 +156,7 @@ public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock
                             || utc.Kind != DateTimeKind.Utc || !Guid.TryParseExact(code, "N", out var device)
                             || !TimeOnly.TryParseExact(time, "HH:mm:ss.f", CultureInfo.InvariantCulture, DateTimeStyles.None, out var display))
                         { incomplete = true; continue; }
-                        if (utc >= from && utc <= until)
+                        if (utc >= oldest && utc >= from && utc <= until)
                         { result.AppendLine(FormattableString.Invariant($"{utc:O} {device:N} {display:HH:mm:ss.f}")); }
                     }
                 }
