@@ -33,6 +33,10 @@ public sealed record CaptureOptions(string Device, string Endpoint, DateOnly Dev
     // sessions of earlier files replay exactly as they were recorded.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool RecognizesDeviceMemory { get; init; }
+    // Old sessions stored every USB display, even just before an unclean shutdown.
+    // New reconnect decisions cannot assume that the last saved display was the last received.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CheckInterruptedDisplay { get; init; }
 
     // Physical channel that this session maps to a timing position (0 start, 1 finish, 2.. intermediates), if any.
     public int? Channel(int position) => Routes is not null ? Routes.FirstOrDefault(x => x.Position == position)?.Channel
@@ -86,6 +90,8 @@ public sealed record TransportPacket(string Protocol, string Source, string Stre
     /// Orders input against a run change whatever the wall clock does; never journalled. Capture stamps it on arrival
     /// when the source does not.</summary>
     public long? Monotonic { get; init; }
+    // Set only by the Timy USB source for an intact, standalone running display.
+    public TimeOnly? TimyDisplay { get; init; }
     // Optional acknowledgement for a simulated impulse. Never part of the journal.
     public TaskCompletionSource? Processed { get; init; }
 }
@@ -141,6 +147,8 @@ public interface ITimingStore
 
 public interface ITimingSource : IAsyncDisposable
 {
+    // Only sources that identify complete TimyDisplay packets can have a buffered clock reference.
+    bool ProvidesTimyDisplays => false;
     Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct);
 }
 
@@ -211,7 +219,10 @@ public static class TimingSignals
 public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFactory decoders, RaceEnvironment? environment = null) : IAsyncDisposable
 {
     private readonly RaceEnvironment _environment = environment ?? RaceEnvironment.System;
-    private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null, ClientBoundary? Boundary = null);
+    private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null, ClientBoundary? Boundary = null) : IQueuedTimingInput
+    {
+        public bool Displayed { get; set; }
+    }
     private sealed record RunChange(Guid ListId, TaskCompletionSource Completion);
     private readonly RunningTimingClock _runningClock = new((environment ?? RaceEnvironment.System).Clock);
     private readonly OrderedGate _state = new(GateLevel.Timing);
@@ -385,6 +396,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                 FinishDecoders();
                 foreach (var session in unit.Sessions.Where(x => !x.CleanStop))
                 {
+                    _continuity.Interrupted(session);
                     _observations.Add(new($"{session.Id:N}:interrupted", session.Id, 0, session.Options.Endpoint,
                         $"interrupted:{session.Id:N}", ObservationKind.Invalid, null, null, 0, null, false,
                         string.Empty, "Capture ended unexpectedly. Recover missing impulses from device memory/backup and review before continuing."));
@@ -507,7 +519,9 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             input.Options.Validate();
         }
         if (IsActive || _list is null) { throw new DomainValidationException("Choose a saved start list. Timing must have stopped before it starts again."); }
-        var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x => x.Options).ToArray(), operatorName, _environment.Clock.GetUtcNow(), ct)).ToArray();
+        var sessions = (await store.BeginCaptureGroupAsync(_list.Id, inputs.Select(x =>
+            x.Source.ProvidesTimyDisplays && x.Options is { ContinuesClock: true, ClockGroup: null, Simulation: false }
+                ? x.Options with { CheckInterruptedDisplay = true } : x.Options).ToArray(), operatorName, _environment.Clock.GetUtcNow(), ct)).ToArray();
         if (sessions.Length != inputs.Count) { throw new SeriesFileException("The timing store did not open a session for every device."); }
         _sessions.AddRange(sessions);
         var count = inputs.Count;
@@ -571,7 +585,20 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         _packetReceived.Clear(); // receive stamps of an earlier capture's sessions are never looked up again
         var sequences = new long[sessions.Length];
         RunChange? change = null;
-        await foreach (var input in queue.Reader.ReadAllAsync())
+        var anchors = new TimingObservation?[sessions.Length];
+        bool NeedsEvidence(int source) => _decoders.HasPendingInput
+            || sessions[source].Options is { ContinuesClock: true, ClockGroup: null, CheckInterruptedDisplay: false }
+            || anchors[source] is { } anchor && _continuity.AwaitingDecision(sessions[source], anchor);
+        void Display(CaptureInput input)
+        {
+            if (anchors[input.Source] is not { DeviceTicks: { } ticks } anchor) { return; }
+            var packet = input.Packet!;
+            var current = ticks - ticks % TimeSpan.TicksPerDay + packet.TimyDisplay!.Value.Ticks;
+            _runningClock.Observe(anchor with { DeviceTicks = current }, packet.ReceivedAt!.Value);
+            input.Displayed = true;
+        }
+        await foreach (var input in DisplayReadings.ForJournal(queue.Reader.ReadAllAsync(), sessions.Length,
+            NeedsEvidence, amount => Interlocked.Add(ref _pending, amount), Display))
         {
             if (input.Boundary is { } boundary)
             {
@@ -601,7 +628,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                     var first = session.Options.Simulation && !_delivered.Contains(session.Id);
                     _packetReceived[(session.Id, raw.Sequence)] = packet.Monotonic ?? System.Diagnostics.Stopwatch.GetTimestamp();
                     _packetReceived.Remove((session.Id, raw.Sequence - ReceiveTimeWindow));
-                    Decode(session, raw, live: true);
+                    anchors[input.Source] = Decode(session, raw, live: true, updateClock: !input.Displayed);
                     Volatile.Write(ref _receivingMemory, _decoders.IsReceivingMemory);
                     if (_observations.Count != before || first)
                     {
@@ -656,7 +683,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
                     _sessions.AddRange(data.Sessions); _sessions.AddRange(next);
                     // A run change puts every position back on HOLD, before any further input is processed.
                     Array.Clear(_expected); Array.Fill(_held, true);
-                    sessions = next; Array.Clear(sequences);
+                    sessions = next; Array.Clear(sequences); Array.Clear(anchors);
                     Volatile.Write(ref _activeOptions, next.Select(x => x.Options).ToArray());
                     Interlocked.Exchange(ref _saved, data.Packets.Count);
                     Rebuild(); AdvanceQueues();
@@ -708,7 +735,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
         _retry.TrySetResult();
     }
 
-    private void Decode(CaptureSession session, RawTimingPacket packet, bool live = false)
+    private TimingObservation? Decode(CaptureSession session, RawTimingPacket packet, bool live = false, bool updateClock = true)
     {
         if (packet.Protocol != TimingReplay.TransportStatus) { _delivered.Add(session.Id); }
         var superseded = new List<TimingObservation>();
@@ -721,7 +748,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             // The running display clock follows timing impulses and device heartbeats only; informational device input
             // (for example an ALGE Results channel no role uses, or another device day) must not move it.
             // History pages (REST "cloud") carry old triggers, so they never anchor a device clock.
-            if (packet.Stream != "cloud")
+            if (updateClock && packet.Stream != "cloud")
             {
                 foreach (var observation in decoded.Where(x => x.Memory is null && (x.Kind == ObservationKind.Impulse || (x.Kind == ObservationKind.Information && x.PhysicalChannel is null))))
                 { _runningClock.Observe(observation, packet.ReceivedAt); }
@@ -729,6 +756,7 @@ public sealed partial class TimingWorkspace(ITimingStore store, ITimingDecoderFa
             TimingSignals.Record(_signals, session.Options, decoded, packet.ReceivedAt);
         }
         _observations.AddRange(decoded.Where(DeviceMemory.IsKept));
+        return live && decoded.Count == 1 && decoded[0].Kind == ObservationKind.Information ? decoded[0] : null;
     }
 
     private void FinishDecoders()

@@ -870,7 +870,13 @@ public partial class DesktopWorkflowTests
                 Assert.False(preferences.Load().SkipAiApprovals);
                 Assert.Equal(RequestEvent.Lapsed, (await workspace.FindRequestAsync(id))!.Last);
             }
-            finally { window.Close(); }
+            finally
+            {
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
         }
         finally { Directory.Delete(root, true); }
     }

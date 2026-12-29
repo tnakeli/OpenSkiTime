@@ -134,19 +134,24 @@ public sealed partial class ControlChangeTests
         Assert.Equal(0, _workspace.Timing.Pending);
         var saved = await _workspace.ReadTimingAsync(list.Id);
         Assert.True(Assert.Single(saved.Sessions).CleanStop);
-        Assert.Equal(observed.Packets.Count, saved.Packets.Count);
-        foreach (var (before, after) in observed.Packets.Zip(saved.Packets.OrderBy(x => x.Sequence)))
+        var journal = new Queue<RawTimingPacket>(saved.Packets.OrderBy(x => x.Sequence));
+        foreach (var before in observed.Packets)
         {
-            Assert.True(before.Bytes.AsSpan().SequenceEqual(after.Bytes));
-            Assert.True(before.Protocol == after.Protocol && before.Source == after.Source && before.Stream == after.Stream);
+            if (journal.TryPeek(out var after) && before.Bytes.AsSpan().SequenceEqual(after.Bytes)
+                && before.Protocol == after.Protocol && before.Source == after.Source && before.Stream == after.Stream)
+            { journal.Dequeue(); }
+            else { Assert.NotNull(before.TimyDisplay); }
         }
+        Assert.Empty(journal);
         if (runningClock)
         {
             // Time-of-day messages are intentionally absent from the race result projection.
-            // Decode the original journal again, including these informational messages.
+            // Check every incoming SDK event before redundant displays are separated.
             var factory = new AlgeDecoderFactory();
             var session = Assert.Single(saved.Sessions);
-            var clocks = saved.Packets.OrderBy(x => x.Sequence).GroupBy(x => (x.Protocol, x.Source, x.Stream))
+            var clocks = observed.Packets.Select((x, i) => new RawTimingPacket(session.Id, i + 1,
+                    x.ReceivedAt!.Value, x.Protocol, x.Source, x.Stream, x.Bytes))
+                .GroupBy(x => (x.Protocol, x.Source, x.Stream))
                 .SelectMany(group =>
                 {
                     var decoder = factory.Create(session, group.Key.Protocol, group.Key.Source, group.Key.Stream);
@@ -156,6 +161,8 @@ public sealed partial class ControlChangeTests
                 })
                 .Where(x => x.Kind == ObservationKind.Information && x.DeviceTicks.HasValue)
                 .OrderBy(x => x.PacketSequence).Select(x => x.DeviceTicks!.Value).ToArray();
+            Assert.True(session.Options.CheckInterruptedDisplay);
+            Assert.True(saved.Packets.Count < observed.Packets.Count, "No steady USB display sequence was reduced.");
             Assert.True(clocks.Length >= 120, $"Only {clocks.Length} running clock readings received.");
             for (var i = 1; i < clocks.Length; i++)
             { Assert.Equal(TimeSpan.TicksPerSecond, clocks[i] - clocks[i - 1]); }
@@ -185,6 +192,7 @@ public sealed partial class ControlChangeTests
 
     private sealed class ObservedDevice(ITimingSource source) : ITimingSource, IOrderedTimingSource
     {
+        public bool ProvidesTimyDisplays => source.ProvidesTimyDisplays;
         public List<TransportPacket> Packets { get; } = [];
 
         public Task ReceiveAsync(Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct) =>

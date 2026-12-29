@@ -388,6 +388,30 @@ public sealed class SeriesBackupServiceTests : IDisposable
         Assert.Contains(result.Path, Backups(_folder.Backups));
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string link, string target, IntPtr security);
+
+    [Fact]
+    public void MaintenancePinAllowsWritersButBlocksReplacementUntilDisposed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Maintenance requires Windows file identity.");
+        var file = _folder.PathFor("pinned.ost");
+        var moved = _folder.PathFor("moved.ost");
+        File.WriteAllText(file, "synthetic");
+        using (var pin = OwnedFileHandle.Pin(file))
+        {
+            Assert.NotNull(pin?.Identity);
+            using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) { }
+            Assert.Throws<IOException>(() => File.Move(file, moved));
+        }
+        File.Move(file, moved);
+        Assert.True(File.Exists(moved));
+        Assert.True(CreateHardLinkW(file, moved, IntPtr.Zero));
+        Assert.Null(OwnedFileHandle.Pin(moved));
+        Assert.Null(OwnedFileHandle.Pin(file));
+    }
+
     [Fact]
     public void FileIdentityUsesTheNativeLayoutAndTellsFilesApart()
     {
@@ -512,6 +536,41 @@ public sealed class SeriesBackupServiceTests : IDisposable
             Assert.Empty(Directory.EnumerateFiles(directory, "*.tmp"));
             Assert.Equal(before.Length, Directory.EnumerateFiles(directory, "*.owner").Count());
         }
+    }
+
+    [Fact]
+    public async Task BackupWaitsForATransientSourceLockBeforeCopyingPages()
+    {
+        var path = _folder.PathFor("race.ost");
+        var list = await SeedAsync(path);
+        var destination = _folder.PathFor("waiting.ost");
+        using var db = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(path, SqliteOpenMode.ReadWrite));
+        db.Open();
+        using var command = db.CreateCommand();
+        // An exclusive rollback-journal writer prevents a new reader from opening a snapshot.
+        // Unlike a WAL recovery race, the lock can be held until the copy has started.
+        command.CommandText = "PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE";
+        command.ExecuteNonQuery();
+        var copy = Task.Run(() => SqliteSeriesFileStore.CopyDatabaseAsync(path, destination, CancellationToken.None, verify: true));
+        try
+        {
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            while (!copy.IsCompleted && !Directory.EnumerateFiles(Path.GetDirectoryName(destination)!, ".waiting.ost.*.tmp").Any())
+            {
+                Assert.True(started.Elapsed < Limit);
+                await Task.Delay(10);
+            }
+            await Task.WhenAny(copy, Task.Delay(250));
+            Assert.False(File.Exists(destination));
+        }
+        finally
+        {
+            command.CommandText = "ROLLBACK";
+            command.ExecuteNonQuery();
+        }
+        await Within(copy);
+        await using var reopened = await new SqliteSeriesFileStore().OpenAsync(destination);
+        Assert.Equal(list.Plan.CompetitionId, Assert.Single((await reopened.ReadAsync()).Competitions).Id);
     }
 
     [Fact]

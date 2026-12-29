@@ -151,14 +151,18 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException) { throw FileError(ex); }
     }
 
-    public async Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
+    public Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
+        => OpenAsync(filePath, temporary: false, ct);
+
+    internal async Task<ISeriesFileSession> OpenAsync(string filePath, bool temporary, CancellationToken ct)
     {
         var fullPath = ExistingPath(filePath);
         try
         {
             if (await RequiresUpgradeAsync(fullPath, ct)) { throw new SeriesUpgradeRequiredException(); }
             var session = new SqliteSeriesFileSession(fullPath, decoders, _environment);
-            await session.ReadAsync(ct);
+            if (temporary) { await session.ReadAsync(ct); }
+            else { await session.InitializeAsync(ct); }
             return session;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
@@ -200,7 +204,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             var copy = Path.Combine(folder, "source.ost");
             await CopyDatabaseAsync(fullPath, copy, ct);
             await UpgradeAsync(copy, ct);
-            await using var session = await OpenAsync(copy, ct);
+            await using var session = await OpenAsync(copy, temporary: true, ct);
             var series = await session.ReadAsync(ct);
             var races = new List<CopySourceRace>();
             foreach (var competition in series.Competitions)
@@ -251,6 +255,23 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     {
         await using var connection = new SqliteConnection(ConnectionString(path, SqliteOpenMode.ReadOnly));
         await connection.OpenAsync(ct);
+        return await VerifyFormatAsync(connection, ct);
+    }
+
+    internal static async Task<int> VerifyFormatAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        var version = await VerifySchemaAsync(connection, ct);
+        await using var integrity = connection.CreateCommand();
+        integrity.CommandText = "PRAGMA integrity_check";
+        if (!string.Equals((string?)await integrity.ExecuteScalarAsync(ct), "ok", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SeriesFileException("The event series database failed its integrity check. Restore a verified backup.");
+        }
+        return version;
+    }
+
+    internal static async Task<int> VerifySchemaAsync(SqliteConnection connection, CancellationToken ct)
+    {
         await using (var untrusted = connection.CreateCommand())
         {
             untrusted.CommandText = "PRAGMA trusted_schema=OFF";
@@ -285,13 +306,6 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         if (version == SeriesMigrations.Current && !Matches(await SchemaAsync(connection, ct), await s_expectedSchemas.Value))
         {
             throw UnexpectedSchema();
-        }
-
-        await using var integrity = connection.CreateCommand();
-        integrity.CommandText = "PRAGMA integrity_check";
-        if (!string.Equals((string?)await integrity.ExecuteScalarAsync(ct), "ok", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new SeriesFileException("The event series database failed its integrity check. Restore a verified backup.");
         }
         return version;
     }
@@ -464,7 +478,14 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
                 await to.OpenAsync(ct);
                 await ExecuteAsync(from, null, "PRAGMA trusted_schema=OFF", ct);
                 await ExecuteAsync(to, null, "PRAGMA trusted_schema=OFF", ct);
+                // BackupDatabase takes its first read lock without the command busy wait.
+                // Acquire a read snapshot through a regular command first, so brief WAL
+                // recovery waits on this backup worker, never on the capture writer.
+                await using var snapshot = from.BeginTransaction(deferred: true);
+                await ExecuteAsync(from, snapshot, "SELECT 1 FROM sqlite_schema LIMIT 1", ct);
+                ct.ThrowIfCancellationRequested();
                 from.BackupDatabase(to);
+                await snapshot.CommitAsync(ct);
             }
 
             if (scrubRemovedPdfs) { await SqliteSeriesFileSession.ScrubOrphanedCustomDataAsync(temporary, ct); }
@@ -531,6 +552,15 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
 
     private readonly OrderedGate _write = new(GateLevel.StoreWrite);
     private bool _disposed;
+    private Guid? _openedSeries;
+    private string? _openedFile;
+    public async Task InitializeAsync(CancellationToken ct)
+    {
+        using var file = OwnedFileHandle.Pin(FilePath);
+        _openedSeries = (await ReadAsync(ct)).Id;
+        _openedFile = file?.Identity;
+    }
+
     public string FilePath { get; } = filePath;
 
     // Normal open establishes WAL and lets SQLite clean up the sidecars after closing the last writer.
@@ -704,10 +734,69 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     public ValueTask DisposeAsync()
     {
         if (_captureLease is not null) { throw new SeriesFileException("Timing capture must drain before closing this series."); }
+        if (_disposed) { return ValueTask.CompletedTask; }
         _disposed = true;
         _observer?.Dispose();
         _write.Dispose();
-        return ValueTask.CompletedTask;
+        return _openedFile is not null ? new ValueTask(Task.Run(ReclaimSpaceAsync)) : ValueTask.CompletedTask;
+    }
+
+    // Only the file the operator opened is eligible. A replacement, an old format or an
+    // unexpected schema must not be rewritten. Use the same exclusive lease as capture
+    // and a private connection, so another process cannot start capture during VACUUM.
+    private async Task ReclaimSpaceAsync()
+    {
+        const long minimum = 1024 * 1024;
+        try
+        {
+            if (new FileInfo(FilePath).Length < minimum) { return; }
+            using var lease = new FileStream(FilePath + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var file = OwnedFileHandle.Pin(FilePath);
+            if (file is null || file.Identity != _openedFile) { return; }
+            // Reading an unverified replacement through a writable connection can
+            // recover a hot journal or change its WAL even without an explicit write.
+            await using var probe = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadOnly));
+            await probe.OpenAsync();
+            await using var command = probe.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = "PRAGMA trusted_schema=OFF";
+            await command.ExecuteNonQueryAsync();
+            async Task<long> ReadPragma(string name)
+            {
+                command.CommandText = "PRAGMA " + name;
+                return (long)(await command.ExecuteScalarAsync())!;
+            }
+            var free = await ReadPragma("freelist_count");
+            var bytes = free * await ReadPragma("page_size");
+            var reclaim = bytes >= minimum && (bytes >= 4 * minimum || free * 10 > await ReadPragma("page_count"));
+            async Task<bool> IsOriginalAsync(SqliteConnection connection)
+            {
+                // The no-vacuum path needs a writable close for WAL cleanup, but
+                // scanning every data page twice would delay the next capture.
+                var version = reclaim ? await SqliteSeriesFileStore.VerifyFormatAsync(connection, default)
+                    : await SqliteSeriesFileStore.VerifySchemaAsync(connection, default);
+                if (version != SeriesMigrations.Current) { return false; }
+                await using var identity = connection.CreateCommand();
+                identity.CommandText = "SELECT Id FROM Series";
+                return await identity.ExecuteScalarAsync() is string id && Guid.TryParse(id, out var actual) && actual == _openedSeries;
+            }
+            if (!await IsOriginalAsync(probe)) { return; }
+            await using var db = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
+            await db.OpenAsync();
+            if (!await IsOriginalAsync(db)) { return; }
+            // Leave the writer as the last connection so it can checkpoint the WAL on close.
+            await probe.CloseAsync();
+            if (!reclaim) { return; }
+            await using var vacuum = db.CreateCommand();
+            vacuum.CommandTimeout = 1;
+            vacuum.CommandText = "VACUUM";
+            await vacuum.ExecuteNonQueryAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or SeriesFileException)
+        {
+            // Optional maintenance. SQLite rolls back a failed VACUUM (including disk full).
+            // Leave all free pages for reuse or a later close.
+        }
     }
 
     internal static void Assign(CompetitionRow row, CompetitionValues values)

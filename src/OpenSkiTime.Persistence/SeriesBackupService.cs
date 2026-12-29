@@ -257,7 +257,7 @@ public sealed class SeriesBackupService : IAsyncDisposable
             throw new SeriesFileException("The backup copy does not have the current file format, so it was not saved.");
         }
 
-        await using (await new SqliteSeriesFileStore().OpenAsync(temporary, ct).ConfigureAwait(false)) { }
+        await using (await new SqliteSeriesFileStore().OpenAsync(temporary, temporary: true, ct).ConfigureAwait(false)) { }
         await SqliteSeriesFileStore.CompactAsync(temporary, ct).ConfigureAwait(false);
         if (File.Exists(temporary + "-wal") || File.Exists(temporary + "-shm"))
         {

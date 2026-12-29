@@ -99,7 +99,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     public bool CanAuditNext => _auditNext is not null && !IsAuditBusy;
     public bool CanAuditPrevious => _auditBack.Count > 0 && !IsAuditBusy;
     public bool CanIncludeDebugSeries => workspace.IsOpen && workspace.Timing?.IsActive != true && workspace.Auxiliary?.IsActive != true;
-    public string DebugBundlePreview => "environment.json, configuration-summary.json (source types and channels only), diagnostics/worker-events.json, manifest.json, README.txt" +
+    public string DebugBundlePreview => "environment.json, configuration-summary.json (source types and channels only), diagnostics/worker-events.json, Timy display times when available (UTC, random connection ID and clock reading), manifest.json, README.txt" +
         (IncludeFailures && HasFailureReports ? $", {ReviewedFailures.Count} failure report(s) with stacks" : "") +
         (_reviewedBundleFile is null ? "" : ", series-summary.json (counts only)") +
         (IncludeDebugSeries ? ", series/event-series.ost (complete saved history, raw input and personal race data; share privately)" : "") +

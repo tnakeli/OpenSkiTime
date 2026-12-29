@@ -1,5 +1,13 @@
 # Timing setup and operation
 
+## Timy USB display readings
+
+A Timy can send its running time ten times a second. OpenSkiTime keeps these display readings in a rotating local diagnostic log. The live clock continues to follow the device. Impulses, duplicate impulses, unknown, incomplete and malformed records and packets containing more than one line stay unchanged in the series file. The same applies if the two SDK copies disagree. Other sources, including ALGE Results, are unchanged.
+
+Some clock readings are timing evidence. The series keeps the initial readings, hourly boundaries, the last before another record, clock discontinuities and readings needed for reconnects, run changes and printed device memory. This lets a transferred file replay without the log. When a new capture ends unexpectedly and its latest clock reference is a USB display, the final reading may have been buffered. The next session uses a separate clock so the operator can review any time spanning the interruption. Clean stops flush the last reading. Earlier files retain their original reconnect rule. Saved packet counts reflect committed journal entries only. Previously saved files keep all their original packets.
+
+The log in `%LocalAppData%\OpenSkiTime\diagnostics` holds up to 14 days of display diagnostics within a 64 MiB limit. Each log part reserves up to 1 MiB, so frequent reconnections can shorten the retained history. It records UTC receive time, a random connection identifier and the displayed time. A busy or unavailable disk can leave gaps in this optional log. Saving a debug bundle includes readings from the selected log window. Nothing is uploaded automatically.
+
 ## Open the race
 
 Run 2 start lists show each starter's saved Run 1 time in the grid, TSV export and printable HTML. The time comes from the Run 1 results used to create that starting order. Before Run 2 starts, the list can be exported only while those Run 1 results still match the current Run 1 results; audited Run 1 changes that leave the results unchanged, such as an ignored stray impulse, do not block it. Once Run 2 timing has begun, its list can always be exported. In the manual Run 1 result editor, enter the status by name (Finished, DNS, DNF, DSQ or NPS).

@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace OpenSkiTime.Persistence;
 
 /// <summary>
-/// One open instance of a file, opened with delete sharing. Reading, checking and deleting all go through this handle,
+/// One open instance of a file. Reading, checking and deleting all go through this handle,
 /// so a file that is renamed or replaced under the same path after the check is never the one that is deleted.
 /// Deleting through a handle is available on Windows only; elsewhere <see cref="Open"/> returns null and the caller keeps the file.
 /// </summary>
@@ -48,18 +48,27 @@ internal sealed class OwnedFileHandle : IDisposable
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, ref byte information, int size);
 
     /// <summary>Opens a regular file (not a link, not a folder) for reading and deleting, or returns null.</summary>
-    public static OwnedFileHandle? Open(string path)
+    public static OwnedFileHandle? Open(string path) => OpenRegularFile(path, GenericRead | Delete, ShareAll & ~2u);
+
+    // Keep a regular file at its path while SQLite opens it. Permit readers and writers,
+    // but deny rename and delete until the identity check and optional maintenance finish.
+    // Attribute-only access does not enforce Windows sharing restrictions.
+    public static OwnedFileHandle? Pin(string path) => OpenRegularFile(path, GenericRead, ShareAll & ~4u);
+
+    private static OwnedFileHandle? OpenRegularFile(string path, uint access, uint share)
     {
         if (!OperatingSystem.IsWindows()) { return null; }
-        var handle = CreateFileW(path, GenericRead | Delete, ShareAll & ~2u, IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero);
+        var handle = CreateFileW(path, access, share, IntPtr.Zero, OpenExisting, OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            if (error is 2 or 3) { return null; }
+            if (access == GenericRead || error is 2 or 3) { return null; }
             throw new IOException($"The file could not be opened (error {error}).");
         }
-        if (!TryIdentity(handle, out var information) || (information.FileAttributes & (ReparseAttribute | DirectoryAttribute)) != 0)
+        // A second hard link would have separate capture-lock and WAL paths.
+        if (!TryIdentity(handle, out var information) || (information.FileAttributes & (ReparseAttribute | DirectoryAttribute)) != 0
+            || (access == GenericRead && information.NumberOfLinks != 1))
         {
             handle.Dispose();
             return null;

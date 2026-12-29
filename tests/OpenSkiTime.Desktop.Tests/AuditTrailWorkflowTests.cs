@@ -165,12 +165,18 @@ public partial class DesktopWorkflowTests
                 stamp + " FIS TCP TX <xml passwd=\"PRIVATE-SECRET\">PRIVATE-PERSON</xml>",
                 stamp + " Unknown failure PRIVATE-SECRET C:\\Users\\PRIVATE-PERSON", stamp + " Authoritative state published"));
             await File.WriteAllTextAsync(Path.Combine(logs, "other.log"), "PRIVATE-SECRET");
-            var exporter = new DebugBundleExporter(new SqliteAuditTrailReader(), logs);
+            var token = Guid.NewGuid();
+            var inside = FormattableString.Invariant($"{now.UtcDateTime:O} {token:N} 10:11:12.3");
+            var outside = FormattableString.Invariant($"{now.AddHours(-2).UtcDateTime:O} {token:N} 08:11:12.3");
+            await File.WriteAllLinesAsync(Path.Combine(logs, $"timy-{Guid.NewGuid():N}.log"), [outside, "PRIVATE-SECRET", inside]);
+            var exporter = new DebugBundleExporter(new SqliteAuditTrailReader(), logs, logs, new AdvancingBundleClock(now));
             var destination = Path.Combine(root, "bundle.zip");
             var result = await exporter.ExportAsync(destination, new(path, false, now.AddHours(-1), now.AddHours(1)));
             Assert.True(result.Bytes > 0);
             using var zip = ZipFile.OpenRead(destination);
             Assert.Null(zip.GetEntry("series/event-series.ost"));
+            using (var display = new StreamReader(zip.GetEntry("diagnostics/timy-displays.log")!.Open()))
+            { Assert.Equal(inside, (await display.ReadToEndAsync()).Trim()); }
             foreach (var entry in zip.Entries)
             {
                 using var input = new StreamReader(entry.Open()); var contents = await input.ReadToEndAsync();
@@ -185,6 +191,7 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(entry.GetProperty("Sha256").GetString(), Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(input)));
             }
             Assert.Contains(result.Notices, n => n.Contains("Unsupported", StringComparison.Ordinal));
+            Assert.Contains(result.Notices, n => n.Contains("Timy display", StringComparison.Ordinal));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -401,9 +408,9 @@ public partial class DesktopWorkflowTests
         finally { Directory.Delete(root, true); }
     }
 
-    private sealed class AdvancingBundleClock : TimeProvider
+    private sealed class AdvancingBundleClock(DateTimeOffset? start = null) : TimeProvider
     {
-        private long _ticks = new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero).Ticks;
+        private long _ticks = (start ?? new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero)).Ticks;
         public override DateTimeOffset GetUtcNow() => new(Interlocked.Increment(ref _ticks), TimeSpan.Zero);
     }
 

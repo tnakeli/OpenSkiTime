@@ -53,6 +53,8 @@ Current registration shows only the present values; earlier ones since version 6
 
 ## Existing log coverage
 
+The optional [Timy display log](timing.md#timy-usb-display-readings) is stored under `diagnostics` for up to 14 days within 64 MiB. A bundle includes only recognized readings in the chosen window. Busy or unavailable storage can leave gaps. The original timing evidence travels in the series file.
+
 Worker logs remain in `%LOCALAPPDATA%/OpenSkiTime/LiveTimingLogs`, which currently ignores `OPENSKITIME_LOCAL_DATA`. Existing publisher/radio processes rotate at approximately 4 MiB plus one previous file per PID. This feature does not change that behavior. Desktop Avalonia/PDF trace output has no general persistent file sink, and Diagnostics reports that limitation.
 
 Collection considers only non-recursive `publisher-<pid>.log`, `radio-<pid>.log` and their `.previous` files. Linked directories/files are excluded. Limits are 100 files, 8 MiB per file, 32 MiB per collection and 10,000 projected events. Active log reads use a fixed byte boundary and shared access; unavailable/rotated sources and unsupported/excess lines are reported as omissions.
@@ -71,6 +73,7 @@ environment.json
 configuration-summary.json      # source type, role/channel and shared-connection flag
 series-summary.json             # format, revision and counts if available
 diagnostics/worker-events.json  # safe events and collection omissions
+diagnostics/timy-displays.log   # UTC reception, random connection ID and displayed time in the selected window
 diagnostics/failure-001.txt     # one per reviewed failure in the chosen window
 manifest.json                   # scope, limits and SHA-256 entry hashes
 ```
