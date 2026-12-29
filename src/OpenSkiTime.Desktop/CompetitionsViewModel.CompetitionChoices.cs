@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using OpenSkiTime.Application;
 
@@ -14,16 +13,17 @@ public sealed partial class CompetitionsViewModel
     /// Seasons around the competition date. Updated in place, and the current season is always present, so the
     /// season combo box never loses its selection when the list changes.
     /// </summary>
-    public ObservableCollection<string> CompetitionSeasonChoices { get; } = [];
+    public ChoiceList<string> CompetitionSeasonChoices { get; } = [];
 
     partial void OnCompetitionSeasonChanged(string value) => SyncCompetitionSeasonChoices();
-    partial void OnCompetitionDateTextChanged(string value) => SyncCompetitionSeasonChoices();
+    partial void OnCompetitionDateTextChanged(string value) => SyncCompetitionSeasonChoices(dateChanged: true);
 
-    private void SyncCompetitionSeasonChoices()
+    private void SyncCompetitionSeasonChoices(bool dateChanged = false)
     {
         DateOnly? date = DateOnly.TryParseExact(CompetitionDateText, SeriesViewModel.s_dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
             ? parsed : null;
-        SeriesViewModel.SyncInPlace(CompetitionSeasonChoices, FisReferenceData.SeasonChoices(date, CompetitionSeason));
+        CompetitionSeasonChoices.Sync(FisReferenceData.SeasonChoices(date, CompetitionSeason),
+            immediate: dateChanged, newValue: CompetitionSeason);
     }
 
     // Vertical drop follows the altitudes while the operator types them. Loading a competition or applying a

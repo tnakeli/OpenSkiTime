@@ -122,8 +122,9 @@ public partial class DesktopWorkflowTests
                 Assert.Equal(["COM3 · USB Serial Port", "Not present · COM7"], vm.TimingSettings.TimingPortChoices.Select(x => x.Label));
                 var port = PickerOf(window, "BackupTimingRolesList", "TimingPortPicker");
                 Assert.Equal("COM7", ((TimingDeviceChoice)port.SelectedItem!).Value);
-                port.SelectedIndex = 0;
+                ChooseInOpenList(window, port, port.Items[0]!);
                 Assert.Equal("COM3", vm.TimingSettings.BackupTimingRoles[1].Port);
+                Assert.DoesNotContain(vm.TimingSettings.TimingPortChoices, x => x.Value == "COM7");
 
                 // The timing report device read offers the same named lists; its own choice stays visible when absent.
                 vm.TimingReport.ReportDevicePort = "COM9";
@@ -147,7 +148,7 @@ public partial class DesktopWorkflowTests
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var start = PickerOf(window, "PrimaryTimingRolesList", "TimyUsbDevicePicker");
                 Assert.Equal("Not connected · Timy SYNTHETIC&0&11", ((TimingDeviceChoice)start.SelectedItem!).Label);
-                start.SelectedItem = vm.TimingSettings.TimyUsbChoices.Single(x => x.Value == timyC);
+                ChooseInOpenList(window, start, vm.TimingSettings.TimyUsbChoices.Single(x => x.Value == timyC));
                 window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 Assert.Equal(timyC, vm.TimingSettings.TimingStartRole.UsbId);
                 Assert.Equal(timyC, ((TimingDeviceChoice)start.SelectedItem!).Value);

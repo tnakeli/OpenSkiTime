@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenSkiTime.Application;
 using OpenSkiTime.Devices;
@@ -91,9 +90,9 @@ public sealed partial class TimingSettingsViewModel
     }
 
     /// <summary>Timy USB choices: automatic selection, the connected Timys and configured Timys that are not connected.</summary>
-    public ObservableCollection<TimingDeviceChoice> TimyUsbChoices { get; } = [new("", AutomaticTimyLabel)];
+    public ChoiceList<TimingDeviceChoice> TimyUsbChoices { get; } = [new("", AutomaticTimyLabel)];
     /// <summary>COM port choices: the ports of this computer and configured ports that are not present.</summary>
-    public ObservableCollection<TimingDeviceChoice> TimingPortChoices { get; } = [];
+    public ChoiceList<TimingDeviceChoice> TimingPortChoices { get; } = [];
 
     /// <summary>Lists the connected devices again and asks each Timy for its serial number. The question goes through the
     /// one USB helper that a running capture also uses, so it is safe while timing runs.</summary>
@@ -145,7 +144,7 @@ public sealed partial class TimingSettingsViewModel
         if (!Views.TimingReport.IsReportDeviceReading) { Views.TimingReport.ReportDeviceUsbId = BySerial(Views.TimingReport.ReportDeviceUsbId); }
     }
 
-    // Without prune (a value changed, possibly inside a list control's selection), entries are only added or renamed.
+    // Only an explicit refresh can prune immediately. A selection queues the cleanup.
     internal void UpdateTimingDeviceChoices(bool prune = false)
     {
         // Also rows that now share another row's connection: their own choice returns when they stop sharing.

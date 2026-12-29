@@ -315,11 +315,11 @@
                 <local:FormRow>
                   <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="DISCIPLINE" Classes="fieldLabel" />
-                    <ComboBox ItemsSource="{Binding Competitions.Disciplines}" SelectedItem="{Binding Competitions.CompetitionDiscipline}" />
+                    <ComboBox Name="CompetitionDisciplinePicker" ItemsSource="{Binding Competitions.Disciplines}" SelectedItem="{Binding Competitions.CompetitionDiscipline}" />
                   </StackPanel>
                   <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="GENDER" Classes="fieldLabel" />
-                    <ComboBox ItemsSource="{Binding Competitions.CompetitionGenders}" SelectedItem="{Binding Competitions.CompetitionGender}" />
+                    <ComboBox Name="CompetitionGenderPicker" ItemsSource="{Binding Competitions.CompetitionGenders}" SelectedItem="{Binding Competitions.CompetitionGender}" />
                   </StackPanel>
                   <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field">
                     <TextBlock Text="RUNS" Classes="fieldLabel" />
@@ -539,7 +539,7 @@
             <DataGridTemplateColumn Header="SURNAME" SortMemberPath="Surname" Width="145" MinWidth="90"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Surname}" Classes="gridCell surname" Classes.changed="{Binding IsSurnameChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><TextBox Text="{Binding Surname}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
             <DataGridTemplateColumn Header="FIRST NAME" SortMemberPath="FirstName" Width="125" MinWidth="80"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding FirstName}" Classes="gridCell" Classes.changed="{Binding IsFirstNameChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><TextBox Text="{Binding FirstName}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
             <DataGridTemplateColumn Header="YEAR" SortMemberPath="BirthYearText" Width="75"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BirthYearText}" Classes="gridCell" Classes.changed="{Binding IsYearChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><TextBox Text="{Binding BirthYearText}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="GENDER" SortMemberPath="GenderText" Width="95" MinWidth="60"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding GenderText}" Classes="gridCell" Classes.changed="{Binding IsGenderChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><ComboBox ItemsSource="{Binding AvailableGenders}" SelectedItem="{Binding GenderText}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="GENDER" SortMemberPath="GenderText" Width="95" MinWidth="60"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding GenderText}" Classes="gridCell" Classes.changed="{Binding IsGenderChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><ComboBox Name="GenderTextPicker" ItemsSource="{Binding AvailableGenders}" SelectedItem="{Binding GenderText}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
             <DataGridTemplateColumn Header="NAT" SortMemberPath="Nation" Width="95" MinWidth="88"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0"><Image Classes="flag" Source="{Binding Nation, Converter={x:Static local:NationFlagConverter.Instance}}" /><TextBlock Text="{Binding Nation}" Classes="gridCell" Classes.changed="{Binding IsNationChanged}" /></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><TextBox Text="{Binding Nation}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
             <DataGridTemplateColumn Header="CLUB" SortMemberPath="Club" Width="145" MinWidth="90"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Club}" Classes="gridCell" Classes.changed="{Binding IsClubChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><TextBox Text="{Binding Club}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
             <DataGridTemplateColumn Header="POINTS" SortMemberPath="PointsText" Width="88" MinWidth="80"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding PointsText}" Classes="gridCell" Classes.changed="{Binding IsPointsChanged}" /></DataTemplate></DataGridTemplateColumn.CellTemplate><DataGridTemplateColumn.CellEditingTemplate><DataTemplate><TextBox Text="{Binding PointsText}" /></DataTemplate></DataGridTemplateColumn.CellEditingTemplate></DataGridTemplateColumn>
@@ -632,7 +632,7 @@
             <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="LABEL" Classes="fieldLabel" /><TextBox Text="{Binding Competitors.CategoryLabel}" /></StackPanel>
             <StackPanel Grid.Column="4" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="FROM YEAR" Classes="fieldLabel" /><TextBox Text="{Binding Competitors.CategoryMinYearText}" /></StackPanel>
             <StackPanel Grid.Column="6" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="TO YEAR" Classes="fieldLabel" /><TextBox Text="{Binding Competitors.CategoryMaxYearText}" /></StackPanel>
-            <StackPanel Grid.Column="8" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Competitors.CategoryGenderOptions}" SelectedItem="{Binding Competitors.CategoryGenderText}" /></StackPanel>
+            <StackPanel Grid.Column="8" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox Name="CategoryGenderTextPicker" ItemsSource="{Binding Competitors.CategoryGenderOptions}" SelectedItem="{Binding Competitors.CategoryGenderText}" /></StackPanel>
             <StackPanel Grid.Column="10" Grid.ColumnSpan="2" Classes="field"><TextBlock Text="ORDER" Classes="fieldLabel" /><TextBox Text="{Binding Competitors.CategoryOrderText}" /></StackPanel>
           </local:FormRow>
           <Grid ColumnDefinitions="Auto,*,Auto,8,Auto">
@@ -662,6 +662,13 @@
     <local:ResultsView DataContext="{Binding Results}" Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding Views.Navigation.IsResultsSection}" />
     <local:TimingReportView DataContext="{Binding TimingReport}" Grid.Row="2" Margin="{DynamicResource PageInset}" IsVisible="{Binding Views.Navigation.IsTimingReportSection}" />
     <StackPanel Grid.Row="3">
+    <Border Classes="card" Margin="12,0,12,4" IsVisible="{Binding AuditTrail.HasFailureNotice}" Name="FailurePanel">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{DynamicResource FormGap}">
+        <TextBlock Text="{Binding AuditTrail.FailureNotice}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Name="FailureBundleButton" Content="Create debug bundle…" Command="{Binding AuditTrail.ReviewDebugBundleCommand}" Classes="secondaryAction"/>
+        <Button Grid.Column="2" Content="Dismiss" Command="{Binding AuditTrail.DismissFailureCommand}" Classes="secondaryAction"/>
+      </Grid>
+    </Border>
     <Border Classes="card" Margin="12,0,12,4" IsVisible="{Binding Edits.HasEditConflict}">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
         <ScrollViewer MaxHeight="86" HorizontalScrollBarVisibility="Disabled">

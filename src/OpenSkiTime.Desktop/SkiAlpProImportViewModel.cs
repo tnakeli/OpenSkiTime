@@ -86,7 +86,7 @@ public sealed partial class SkiAlpProImportViewModel : ObservableObject
     [ObservableProperty] private bool _isDone;
     public string ConfirmText => NeedsConfirmation ? $"Replace all data of {Target?.Competition?.Values.ShortLabel}" : string.Empty;
 
-    partial void OnTargetChanged(SkiAlpProTargetChoice? value) => _ = LoadReplacementAsync();
+    partial void OnTargetChanged(SkiAlpProTargetChoice? value) => _ = DesktopFailures.ObserveAsync(LoadReplacementAsync());
 
     /// <summary>Shows what the chosen competition would lose. A change of target always needs a new confirmation.</summary>
     public async Task LoadReplacementAsync()

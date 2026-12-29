@@ -62,7 +62,6 @@ public sealed partial class TimingViewModel
         long runVersion = 0;
         var snapshot = workspace.Timing?.ReadSnapshot(out runVersion);
         if (IsTimingDragging || ReferenceEquals(snapshot, _timestampSnapshot)) { return; }
-        _timestampSnapshot = snapshot;
         _timestampRunSelectionVersion = runVersion;
         var rows = snapshot is null ? [] : TimingTimestampRow.Create(snapshot, TimingCheckpoints.Count);
         if (TimestampSort is { } sort)
@@ -70,6 +69,7 @@ public sealed partial class TimingViewModel
             rows = TimingTimestampRow.SortByTime(rows, sort.CellIndex, sort.Direction).ToArray();
         }
         UpdateTimestampRows(rows);
+        _timestampSnapshot = snapshot;
     }
 
     internal void SortTimestamps(int cellIndex)

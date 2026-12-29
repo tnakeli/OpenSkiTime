@@ -44,7 +44,7 @@ public sealed partial class TimingReportDeviceEditor(string label, int category,
     /// <summary>FIS catalogue categories offered for this row (the start device also accepts start doors).</summary>
     public IReadOnlyList<int> Categories { get; } = [category, .. alsoCategories];
     public IReadOnlyList<string> BrandChoices { get; private set; } = [];
-    public IReadOnlyList<TimingDeviceModelChoice> ModelChoices { get; private set; } = [];
+    public ChoiceList<TimingDeviceModelChoice> ModelChoices { get; } = [];
     [ObservableProperty] private TimingDeviceModelChoice? _selectedModel;
     [ObservableProperty] private string _brand = "";
     [ObservableProperty] private string _model = "";
@@ -54,15 +54,17 @@ public sealed partial class TimingReportDeviceEditor(string label, int category,
         ?? (_homologationRetrievedAt is null ? "Manual / unverified" : "No expiry supplied");
     public TimingReportDevice Values => new(Brand.Trim(), Model.Trim(), Serial.Trim(), Homologation.Trim())
         { ValidUntilSeason = _validUntilSeason, HomologationRetrievedAt = _homologationRetrievedAt };
-    public void Load(TimingReportDevice d)
+    public void Load(TimingReportDevice d) => Load(d, selecting: false);
+
+    private void Load(TimingReportDevice d, bool selecting)
     {
         ArgumentNullException.ThrowIfNull(d);
         _loading = true;
-        try { SelectedModel = null; Brand = d.Brand; Model = d.Model; Serial = d.Serial; Homologation = d.Homologation;
+        try { if (!selecting) { SelectedModel = null; } Brand = d.Brand; Model = d.Model; Serial = d.Serial; Homologation = d.Homologation;
             _validUntilSeason = d.ValidUntilSeason; _homologationRetrievedAt = d.HomologationRetrievedAt; }
         finally { _loading = false; }
         OnPropertyChanged(nameof(Validity));
-        RefreshModelChoices();
+        RefreshModelChoices(selecting);
     }
     public void SetCatalogue(IEnumerable<FisTimingDevice> devices, DateTimeOffset? retrievedAt)
     {
@@ -80,15 +82,17 @@ public sealed partial class TimingReportDeviceEditor(string label, int category,
     private void Clear() => Load(new());
 
     /// <summary>Applies a catalogue model: brand, model, homologation and its evidence. The serial number is kept.</summary>
-    public void Apply(FisTimingDevice device)
+    public void Apply(FisTimingDevice device) => Apply(device, selecting: false);
+
+    private void Apply(FisTimingDevice device, bool selecting)
     {
         ArgumentNullException.ThrowIfNull(device);
         Load(new(device.CompanyName, device.Name, Serial, device.HomologationCode)
-            { ValidUntilSeason = device.ValidUntilSeason, HomologationRetrievedAt = _catalogueRetrievedAt });
+            { ValidUntilSeason = device.ValidUntilSeason, HomologationRetrievedAt = _catalogueRetrievedAt }, selecting);
     }
 
     // Models of the chosen brand; a brand that names no catalogue company exactly narrows by its text, none lists all.
-    private void RefreshModelChoices()
+    private void RefreshModelChoices(bool selecting = false)
     {
         var brand = Brand.Trim();
         var exact = _catalogue.Where(x => string.Equals(x.CompanyName, brand, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -96,15 +100,12 @@ public sealed partial class TimingReportDeviceEditor(string label, int category,
             : _catalogue.Where(x => x.CompanyName.Contains(brand, StringComparison.OrdinalIgnoreCase)).ToArray();
         var choices = models.OrderBy(x => !x.Valid).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ThenByDescending(x => x.ValidUntilSeason).Select(x => new TimingDeviceModelChoice(x)).ToArray();
-        // An unchanged list keeps its instance, so the model box does not lose its selection or text.
-        if (choices.SequenceEqual(ModelChoices)) { return; }
-        ModelChoices = choices;
-        OnPropertyChanged(nameof(ModelChoices));
+        ModelChoices.Sync(choices, immediate: !selecting);
     }
 
     partial void OnSelectedModelChanged(TimingDeviceModelChoice? value)
     {
-        if (value is not null && !_loading) { Apply(value.Device); }
+        if (value is not null && !_loading) { Apply(value.Device, selecting: true); }
     }
     partial void OnBrandChanged(string value) { ClearHomologationEvidence(); if (!_loading) { RefreshModelChoices(); } }
     partial void OnModelChanged(string value) => ClearHomologationEvidence();

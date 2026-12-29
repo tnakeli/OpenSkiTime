@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><ApplicationIcon>../../assets/icons/live-timing.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup><ProjectReference Include="../OpenSkiTime.LiveTiming.Publishing/OpenSkiTime.LiveTiming.Publishing.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FailureReports.cs" Link="Diagnostics/FailureReports.cs" /></ItemGroup>
 </Project>

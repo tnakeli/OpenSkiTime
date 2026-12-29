@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenSkiTime.Application;
@@ -85,7 +84,7 @@ public sealed partial class TimingRoleEditor : ObservableObject
     public bool IsAlgeResults => EffectiveSourceType == TimingSourceType.AlgeResults;
     public bool IsOwnAlgeResults => ShowOwnConnection && SourceType == TimingSourceType.AlgeResults;
     // Devices of this row's ALGE Results account, once fetched. The ID can still be typed when no list is available.
-    public ObservableCollection<AlgeResultsDevice> AlgeDevices { get; } = [];
+    public ChoiceList<AlgeResultsDevice> AlgeDevices { get; } = [];
     public bool ShowAlgeDeviceList => IsAlgeResults && AlgeDevices.Count != 0;
     public bool ShowAlgeDeviceText => IsAlgeResults && AlgeDevices.Count == 0;
     public AlgeResultsDevice? SelectedAlgeDevice
@@ -96,17 +95,21 @@ public sealed partial class TimingRoleEditor : ObservableObject
 
     private static AlgeResultsDevice Unlisted(string id) => new(id, "not in account list", "");
 
+    private AlgeResultsDevice[] _listedDevices = [];
+
     public void SetAlgeDevices(IReadOnlyList<AlgeResultsDevice> devices)
     {
         ArgumentNullException.ThrowIfNull(devices);
-        var list = devices.ToList();
+        var listed = devices.DistinctBy(x => x.Id, StringComparer.Ordinal).ToArray();
+        var list = listed.ToList();
         // Keep a configured ID visible even when the account no longer lists it.
         if (AlgeDeviceId.Trim().Length != 0 && list.Count != 0 && !list.Any(x => x.Id == AlgeDeviceId.Trim()))
         { list.Add(Unlisted(AlgeDeviceId.Trim())); }
-        // A former unlisted ID stays in the list until its devices change. It is no longer wanted once another device is
-        // chosen, but the list control is then still committing that choice, and a removal under it closes the program.
-        if (AlgeDevices.Where(x => x != Unlisted(x.Id) || list.Contains(x)).SequenceEqual(list)) { return; }
-        AlgeDevices.Clear(); foreach (var device in list) { AlgeDevices.Add(device); }
+        // An empty or different account comes from an account edit. A selection keeps the same listed devices.
+        var accountChanged = !_listedDevices.SequenceEqual(listed);
+        _listedDevices = listed;
+        AlgeDevices.Sync(list, immediate: accountChanged);
+        if (!accountChanged) { return; }
         OnPropertyChanged(nameof(ShowAlgeDeviceList)); OnPropertyChanged(nameof(ShowAlgeDeviceText)); OnPropertyChanged(nameof(SelectedAlgeDevice));
     }
 

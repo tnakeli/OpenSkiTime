@@ -73,11 +73,11 @@ public partial class DesktopWorkflowTests
             var brandBox = grid.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "ReportEquipmentBrandBox");
             var modelBox = grid.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "ReportEquipmentModelBox");
             timer.Serial = "SERIAL-1";
-            brandBox.SelectedItem = "SYNTH A"; Dispatcher.UIThread.RunJobs();
+            ChooseInOpenList(window, brandBox, "SYNTH A");
             Assert.Equal("SYNTH A", timer.Brand);
             // Only the chosen brand's timers, valid models first.
             Assert.Equal(["Synthetic Timer 1", "Synthetic Timer 2", "Synthetic Timer 0"], modelBox.Items.Cast<TimingDeviceModelChoice>().Select(x => x.Device.Name));
-            modelBox.SelectedItem = timer.ModelChoices[1]; Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            ChooseInOpenList(window, modelBox, timer.ModelChoices[1]);
             Assert.Equal(new TimingReportDevice("SYNTH A", "Synthetic Timer 2", "SERIAL-1", "SYA.002") { ValidUntilSeason = 2031, HomologationRetrievedAt = retrieved }, timer.Values);
             Assert.Equal("Synthetic Timer 2", modelBox.Text);
             Assert.Equal("2031", timer.Validity);
@@ -86,6 +86,12 @@ public partial class DesktopWorkflowTests
             modelBox.Text = "Hand-entered timer"; Dispatcher.UIThread.RunJobs();
             Assert.Equal("Hand-entered timer", timer.Model);
             Assert.Equal("Manual / unverified", timer.Validity);
+            timer.Brand = "";
+            Dispatcher.UIThread.RunJobs();
+            ChooseInOpenList(window, modelBox, timer.ModelChoices.Single(x => x.Device.CompanyName == "SYNTH B"));
+            Assert.Equal("SYNTH B", timer.Brand);
+            Assert.Equal("Other Timer", timer.Model);
+            Assert.Single(timer.ModelChoices);
         }
         finally { window.Close(); }
 

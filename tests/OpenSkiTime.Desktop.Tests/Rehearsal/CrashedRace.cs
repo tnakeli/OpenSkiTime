@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using OpenSkiTime.Application;
+using OpenSkiTime.Desktop;
 using OpenSkiTime.Devices;
 using OpenSkiTime.Timing;
 
@@ -64,7 +65,7 @@ internal sealed partial class CrashedRace
 
     private static bool IsRace(string file, string folder) => file.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && file.EndsWith(".ost", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task PerformAsync(RaceRecording recording, string folder, Func<DesktopRaceDriver, Task> afterStep)
+    private static async Task PerformAsync(RaceRecording recording, string folder, Func<DesktopRaceDriver, Task> afterStep, DesktopSession? session = null)
     {
         var recorded = await RecordedEnvironment.ReadAsync(recording);
         await using var driver = new DesktopRaceDriver(folder, recorded.Environment);
@@ -72,6 +73,7 @@ internal sealed partial class CrashedRace
         {
             await recorded.BeforeAsync(step, driver.Workspace);
             await driver.PerformAsync(step);
+            session?.Heartbeat(DateTimeOffset.Now, driver.Workspace.Timing?.IsActive == true || driver.Workspace.Auxiliary?.IsActive == true);
             await afterStep(driver);
         }
     }
@@ -98,7 +100,9 @@ internal sealed partial class CrashedRace
             Thread.Sleep(Timeout.Infinite);
         });
         await using var progress = new StreamWriter(Path.Combine(folder, ProgressFile)) { AutoFlush = true };
-        await PerformAsync(RaceRecording.Read(plan.Race), race, async _ => await progress.WriteLineAsync(Number(begun)));
+        using var session = new DesktopSession(folder);
+        session.Start(DateTimeOffset.Now);
+        await PerformAsync(RaceRecording.Read(plan.Race), race, async _ => await progress.WriteLineAsync(Number(begun)), session);
     }
 
     // ---- The one that goes on
@@ -114,6 +118,10 @@ internal sealed partial class CrashedRace
         {
             await File.WriteAllTextAsync(Path.Combine(folder, PlanFile), JsonSerializer.Serialize(plan));
             await KillAsync(folder);
+            using var restart = new DesktopSession(folder);
+            var notice = restart.Start(DateTimeOffset.Now);
+            if (!notice.Contains("closed unexpectedly", StringComparison.Ordinal)) { throw new InvalidOperationException("No warning after the killed race."); }
+            restart.End();
             var changes = await File.ReadAllLinesAsync(Path.Combine(folder, ProgressFile));
             var done = changes.Length;
             if (done == _recording.Script.Steps.Count) { throw new RaceDiffersException("The race ended before the change came."); }

@@ -16,6 +16,7 @@ These rules apply to `src/OpenSkiTime.Desktop`. The person name rule, which also
 - Optional sections that stay folded (`Expander`) look like cards through the Expander tokens; keep their content on the 12-column grid inside `ContentMaxWidth`.
 - Measured values (altitudes, lengths) use `Border.statField` with the unit inside the field, not in the label.
 - Choices: a fixed list is a `ComboBox`; a code list that may grow (FIS categories) is an editable `ComboBox`; a long list (nations) is an `AutoCompleteBox` that searches by code and name. Lists of FIS codes live in `FisReferenceData` and are suggestions, never a restriction.
+- A selection must leave its own item source and indices intact until the control has finished committing it. This includes changes through other property setters, editable text and shared lists. Use `ChoiceList<T>.Sync` to defer cleanup. Reserve immediate reconciliation for independent refreshes. Exercise the real view with `ChooseInOpenList`, including obsolete choices before and after the current ones.
 - Actions: one action bar at the bottom of a form, destructive action (`dangerAction`) on the left, primary action (`primaryAction`) on the right.
 - Remove text that does not help the operator: no eyebrows, subtitles or format hints that a placeholder or the value already shows.
 - Keep control names, bindings and visibility rules when restyling a view; tests and E2E automation find controls by name and label.

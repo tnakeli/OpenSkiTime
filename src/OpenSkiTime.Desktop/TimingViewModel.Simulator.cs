@@ -119,7 +119,7 @@ public sealed partial class TimingViewModel
             if (_simulationClockTimer is null)
             {
                 _simulationClockTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
-                _simulationClockTimer.Tick += (_, _) => { if (Views.Navigation.IsTimingSection) { RefreshSimulationClock(); } };
+                _simulationClockTimer.Tick += DesktopFailures.TimerTick(() => { if (Views.Navigation.IsTimingSection) { RefreshSimulationClock(); } });
             }
             if (!_simulationClockTimer.IsEnabled) { RefreshSimulationClock(); _simulationClockTimer.Start(); }
         }
