@@ -75,15 +75,23 @@ test('repository changelogs produce notes for their newest released versions', a
   assert.match(liveNotes(section(server, newest(server)), newest(server)), /## Live timing server/);
 });
 
+function checkIssueLinks(line, file) {
+  const rest = line.replace(/\[#(\d+)\]\(https:\/\/github\.com\/tnakeli\/OpenSkiTime\/issues\/\1\)/g, '');
+  assert.doesNotMatch(rest, /#\d+/, file + ' needs matching, clickable issue links in ' + line);
+}
+
 test('both changelogs link issue numbers to the matching repository issue', async () => {
   for (const file of ['CHANGELOG.md', 'CHANGELOG-LIVE.md']) {
     const text = await readFile(new URL('../../' + file, import.meta.url), 'utf8');
-    for (const line of text.split('\n')) {
-      for (const [, id, url] of line.matchAll(/\[#(\d+)\]\(([^)]+)\)/g)) {
-        assert.equal(url, 'https://github.com/tnakeli/OpenSkiTime/issues/' + id, file + ' ' + line);
-      }
-      assert.doesNotMatch(line, /\(#\d+\)/, file + ' needs a clickable issue link');
-    }
+    for (const line of text.split('\n')) checkIssueLinks(line, file);
+  }
+});
+
+test('rejects bare, partial, malformed and mismatched issue references', () => {
+  const issues = 'https://github.com/tnakeli/OpenSkiTime/issues/';
+  const link = '[#146](' + issues + '146)';
+  for (const line of ['#292', '(#146, #150)', '(' + link + ', #150)', '[#146] (' + issues + '146)', '[#146](' + issues + '150)']) {
+    assert.throws(() => checkIssueLinks(line, 'CHANGELOG.md'), /clickable issue links/);
   }
 });
 
