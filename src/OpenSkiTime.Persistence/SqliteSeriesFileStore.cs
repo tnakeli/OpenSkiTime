@@ -152,9 +152,9 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
     }
 
     public Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct = default)
-        => OpenAsync(filePath, ct, temporary: false);
+        => OpenAsync(filePath, temporary: false, ct);
 
-    internal async Task<ISeriesFileSession> OpenAsync(string filePath, CancellationToken ct, bool temporary)
+    internal async Task<ISeriesFileSession> OpenAsync(string filePath, bool temporary, CancellationToken ct)
     {
         var fullPath = ExistingPath(filePath);
         try
@@ -204,7 +204,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
             var copy = Path.Combine(folder, "source.ost");
             await CopyDatabaseAsync(fullPath, copy, ct);
             await UpgradeAsync(copy, ct);
-            await using var session = await OpenAsync(copy, ct, temporary: true);
+            await using var session = await OpenAsync(copy, temporary: true, ct);
             var series = await session.ReadAsync(ct);
             var races = new List<CopySourceRace>();
             foreach (var competition in series.Competitions)
