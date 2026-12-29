@@ -145,7 +145,7 @@ public sealed partial class WindowViewModel
 
     internal async Task ChangeSeriesFileAsync(Func<Task> action)
     {
-        if (ChangingSeriesFile) { return; }
+        if (ChangingSeriesFile || Views.Series.IsSavingCompetition) { return; }
         ChangingSeriesFile = true;
         try
         {
@@ -188,7 +188,7 @@ public sealed partial class WindowViewModel
 
     internal async Task<bool> PrepareWindowCloseAsync()
     {
-        if (ChangingSeriesFile) { return false; }
+        if (ChangingSeriesFile || Views.Series.IsSavingCompetition) { return false; }
         ChangingSeriesFile = true;
         var ready = false;
         try

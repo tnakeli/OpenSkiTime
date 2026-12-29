@@ -103,13 +103,21 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
+    [NotifyPropertyChangedFor(nameof(IsSaving))]
     private bool _isSavingNewSeries;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
+    [NotifyPropertyChangedFor(nameof(IsSaving))]
+    private bool _isSavingCompetition;
+
+    public bool IsSaving => IsSavingNewSeries || IsSavingCompetition;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChangeWorkspace))]
     private bool _isOpeningSeries;
 
-    public bool CanChangeWorkspace => !IsSavingNewSeries && !IsOpeningSeries && !Views.Control.ChangingEventFromClient;
+    public bool CanChangeWorkspace => !IsSaving && !IsOpeningSeries && !Views.Control.ChangingEventFromClient;
 
     internal async Task CreateAndShowSeriesAsync(Func<Task<SeriesDetails?>> create, CommandContext? desktopCommand = null)
     {

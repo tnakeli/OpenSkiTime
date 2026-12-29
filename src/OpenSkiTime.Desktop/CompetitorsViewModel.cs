@@ -107,7 +107,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     {
         await LoadCachedListAsync();
         var selectedId = SelectedCompetitorRow?.Id;
-        ShownDesk = Views.Series.IsSavingNewSeries
+        ShownDesk = Views.Series.IsSaving
             ? await Task.Run(() => workspace.ReadCompetitorDeskAsync())
             : await workspace.ReadCompetitorDeskAsync();
         SelectedExportRows.Clear();

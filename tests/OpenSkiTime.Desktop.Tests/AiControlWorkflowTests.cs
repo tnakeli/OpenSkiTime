@@ -243,6 +243,70 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task SavingANewRaceKeepsTheWindowResponsiveAndPreservesTheDraftOnFailure()
+    {
+        var root = Directory.CreateTempSubdirectory("ost-race-save-");
+        try
+        {
+            var file = Path.Combine(root.FullName, "race.ost");
+            var dialogs = new FileDialogsStub { NewPath = file, OpenPath = file, BackupPath = file + ".backup" };
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new ManualResetEventSlim();
+            var fail = false;
+            Guid NextId()
+            {
+                if (!fail) { return Guid.NewGuid(); }
+                var onUi = Dispatcher.UIThread.CheckAccess();
+                entered.TrySetResult(onUi);
+                if (!onUi) { release.Wait(TimeSpan.FromSeconds(15)); }
+                throw new SeriesFileException("Race save failed.");
+            }
+            var store = new SqliteSeriesFileStore(environment: RaceEnvironment.System with { NewId = NextId });
+            await using var workspace = new SeriesWorkspace(store, new AlgeDecoderFactory());
+            using var vm = new DesktopViewModels(workspace, dialogs, uiPreferencesStore: new(root.FullName),
+                recentSeriesStore: new(root.FullName), backupPreferencesStore: new(root.FullName), fisStore: new(root.FullName));
+            vm.Series.Name = "Example";
+            vm.Series.Organizer = "Test";
+            vm.Series.Location = "Place";
+            await vm.Series.CreateSeriesCommand.ExecuteAsync(null);
+            Assert.True(vm.Competitions.IsCompetitionEditing, vm.Window.StatusMessage);
+            vm.Competitions.CompetitionName = "Test slalom";
+            vm.Competitions.CompetitionShortLabel = "SL";
+            vm.Competitions.CompetitionFisCode = "1234";
+            fail = true;
+            var saving = vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            try
+            {
+                Assert.False(await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.True(vm.Series.IsSavingCompetition);
+                Assert.False(vm.Series.CanChangeWorkspace);
+                Assert.False(await vm.Window.PrepareWindowCloseAsync());
+                await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+                vm.Competitions.NewCompetitionCommand.Execute(null);
+                Assert.Equal("SL", vm.Competitions.CompetitionShortLabel);
+                Assert.Empty(vm.Series.Competitions);
+                Assert.DoesNotContain("Competition saved", vm.Window.StatusMessage);
+            }
+            finally
+            {
+                release.Set();
+                await saving;
+            }
+            Assert.True(vm.Window.IsError);
+            Assert.True(vm.Series.CanChangeWorkspace);
+            Assert.Empty((await workspace.ReadRaceIndexAsync()).Competitions);
+            Assert.Equal("Test slalom", vm.Competitions.CompetitionName);
+            fail = false;
+            await vm.Competitions.SaveCompetitionCommand.ExecuteAsync(null);
+            Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+            Assert.True(vm.Series.CanChangeWorkspace);
+            Assert.True(await vm.Window.PrepareWindowCloseAsync(), vm.Window.StatusMessage);
+            Assert.Equal("SL", Assert.Single((await workspace.OpenAsync(file)).Competitions).Values.ShortLabel);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [AvaloniaFact]
     public async Task SeriesCreationKeepsTheCaptionAndProgressActiveAndRestoresEditingOnFailure()
     {
         var root = AuditFolder();

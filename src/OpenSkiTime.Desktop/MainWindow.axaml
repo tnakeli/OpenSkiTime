@@ -706,7 +706,9 @@
              inside it instead of running under them; the capture label and the backup status share the line below. -->
         <TextBlock Name="SeriesCreationProgress" IsVisible="{Binding Series.IsSavingNewSeries}"
                    Text="Creating event series…" Classes="statusText" FontSize="12" />
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding !Series.IsSavingNewSeries}">
+        <TextBlock Name="RaceSaveProgress" IsVisible="{Binding Series.IsSavingCompetition}"
+                   Text="Saving race…" Classes="statusText" FontSize="12" />
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding !Series.IsSaving}">
           <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessBrush}" VerticalAlignment="Center" IsVisible="{Binding !Window.IsError}" />
           <TextBlock Text="!" FontWeight="Bold" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding Window.IsError}" />
           <TextBlock Grid.Column="1" Text="{Binding Window.StatusMessage}" Classes="statusText" Classes.error="{Binding Window.IsError}"
