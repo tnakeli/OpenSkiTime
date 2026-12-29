@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.9.1",
+    "puppeteer-core": "26.3.0"
+  },
+  "name": "openskitime-website-quality",
+  "private": true
+}

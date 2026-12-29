@@ -19,7 +19,8 @@ internal sealed record RunEvidence(int Starters, int Finished, int Dns, int Dnf,
 // FirstBib/SkippedBibs: bib numbering of the draw. Move: an athlete (index into SyntheticRace.Athletes) moved after the
 // draw to another Run 1 start position with a reason, keeping the bib. Forerunners: timed before each run's competitors.
 internal sealed record FullRaceVariant(bool SavedPoints = false, int FirstBib = 1, IReadOnlyList<int>? SkippedBibs = null,
-    (int Athlete, int ToPosition)? Move = null, IReadOnlyList<TimingForerunner>? Forerunners = null)
+    (int Athlete, int ToPosition)? Move = null, IReadOnlyList<TimingForerunner>? Forerunners = null,
+    IReadOnlyDictionary<int, (int First, int Second)>? LeaderMilliseconds = null)
 {
     public static FullRaceVariant Reference { get; } = new();
 }
@@ -27,7 +28,8 @@ internal sealed record FullRaceVariant(bool SavedPoints = false, int FirstBib = 
 internal sealed record FullRaceOutcome(string FilePath, IReadOnlyList<(int Position, int Bib, string Code)> Run1Order,
     IReadOnlyList<int> Run2Order, RunEvidence Run1, RunEvidence Run2, IReadOnlyList<ExpectedFinalRow> Expected,
     IReadOnlyList<FisResultRow> Actual, decimal CalculatedPenalty, decimal AppliedPenalty, string XmlFileName,
-    int XmlRankedResults, int XmlNotRanked, IReadOnlyList<string> Discrepancies, IReadOnlyList<string> Log)
+    int XmlRankedResults, int XmlNotRanked, byte[] Xml, IReadOnlyList<TimingResult> FirstRun, IReadOnlyList<TimingResult> SecondRun,
+    IReadOnlyList<string> Discrepancies, IReadOnlyList<string> Log)
 {
     // Order-independent canonical summary used to compare repeated executions.
     public string Canonical()
@@ -145,8 +147,9 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
         }
 
         // Run 1 timing.
-        var expected1 = ExpectedResults.Run(1, run1Order, race.Run1);
-        var evidence1 = await TimeRunAsync(workspace, list1, 1, race.Run1);
+        var firstPlans = Plans(list1, race.Run1);
+        var expected1 = ExpectedResults.Run(1, run1Order, firstPlans);
+        var evidence1 = await TimeRunAsync(workspace, list1, 1, firstPlans);
         var timing1 = workspace.Timing!.Snapshot!;
         CompareRun(1, timing1, expected1);
 
@@ -161,14 +164,16 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
         Check(run2Order.ToHashSet().SetEquals(eligible), "Run 2 includes ineligible competitors or misses eligible ones");
         Check(plan2.Entries.All(x => list1.Plan.Entries.Single(e => e.Entrant.CompetitorId == x.Entrant.CompetitorId).Bib == x.Bib), "Run 2 changed a bib");
         var reversedCount = plan2.Entries.Count(x => x.Group == "Reversed group");
-        Check(reversedCount == 31, $"Reversed group should expand to 31 at the 30/31 tie, was {reversedCount}");
+        var expectedReversed = _variant.LeaderMilliseconds is null ? 31 : expected1.Count(x => x.Rank <= 30);
+        Check(reversedCount == expectedReversed, $"Expected {expectedReversed} in the reversed group, got {reversedCount}");
         var desk2 = await workspace.SaveStartListAsync(new(plan2, (await workspace.ReadStartListsAsync(competition.Id)).SeriesRevision, Operator, "Run 2 start order", At(12, 30),
             TimingReplay.InputVersion(replay1)));
         var list2 = desk2.Revisions.Single(x => x.Plan.RunNumber == 2);
-        Log($"Run 2 start list: {plan2.Entries.Count} eligible of {list1.Plan.Entries.Count}; reversed group {reversedCount} (tie at rank 30).");
+        Log($"Run 2 start list: {plan2.Entries.Count} eligible of {list1.Plan.Entries.Count}; reversed group {reversedCount}.");
         var run2Positions = list2.Plan.Entries.Select(x => (x.Position, x.Bib, x.Entrant.Athlete.FederationCode!)).ToArray();
-        var expected2 = ExpectedResults.Run(2, run2Positions, race.Run2);
-        var evidence2 = await TimeRunAsync(workspace, list2, 2, race.Run2);
+        var secondPlans = Plans(list2, race.Run2);
+        var expected2 = ExpectedResults.Run(2, run2Positions, secondPlans);
+        var evidence2 = await TimeRunAsync(workspace, list2, 2, secondPlans);
         var timing2 = workspace.Timing!.Snapshot!;
         CompareRun(2, timing2, expected2);
         await workspace.Timing.SelectRunAsync(list1.Id);
@@ -237,7 +242,20 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
             Log($"Reopened {Path.GetFileName(path)}: timing, audit ({reopened1.Audit.Count}+{reopened2.Audit.Count}), raw packets, results and approved XML intact.");
         }
         return new(file, run1Order, run2Order, evidence1, evidence2, expectedFinal, listed, penalty.Calculated, penalty.Applied,
-            xmlName, ranked, notRanked, _discrepancies.ToArray(), _log.ToArray());
+            xmlName, ranked, notRanked, xml, timing1.Results, timing2.Results, _discrepancies.ToArray(), _log.ToArray());
+    }
+
+    private IReadOnlyDictionary<string, SyntheticRun> Plans(StartListRevision list, IReadOnlyDictionary<string, SyntheticRun> reference)
+    {
+        if (_variant.LeaderMilliseconds is not { } leaders) { return reference; }
+        // Resolve bibs only after the actual draw. All starters in this variant have three raw impulses per run.
+        return list.Plan.Entries.ToDictionary(x => x.Entrant.Athlete.FederationCode!, x =>
+        {
+            var elapsed = leaders.TryGetValue(x.Bib, out var times)
+                ? (list.Plan.RunNumber == 1 ? times.First : times.Second)
+                : 50_000 + 40 * x.Bib;
+            return new SyntheticRun(RunOutcome.Finished, elapsed * TimeSpan.TicksPerMillisecond, 24 * TimeSpan.TicksPerSecond);
+        });
     }
 
     private void CheckFirstRunDraw(StartListPlan plan)
@@ -462,6 +480,11 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
                     $"actual {result.Status} {result.Run1Hundredths}/{result.Run2Hundredths}/{result.TotalHundredths} rank {result.Rank}");
             }
         }
+        if (_variant.LeaderMilliseconds is not null)
+        {
+            Log($"Compared all {expected.Count} rows with the expected bib-specific times and ranks.");
+            return;
+        }
         foreach (var (a, b) in race.CombinedTies)
         {
             var ra = actual.Single(x => x.Entry.Entrant.Athlete.FederationCode == a);
@@ -485,6 +508,16 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
         Check(ranked.Length == classified.Length, $"XML ranked {ranked.Length}, expected {classified.Length}");
         Check(ranked.Select(x => (int.Parse(Child(x, "Bib"), CultureInfo.InvariantCulture), int.Parse(Child(x, "Rank"), CultureInfo.InvariantCulture)))
             .SequenceEqual(classified.Select(x => (x.Bib, x.Rank!.Value))), "XML ranked bibs/ranks differ from the expected official order");
+        static string Stamp(long hundredths) => TimeSpan.FromTicks(hundredths * TimeSpan.TicksPerMillisecond * 10)
+            .ToString(@"mm\:ss\:ff", CultureInfo.InvariantCulture);
+        var winner = classified.Min(x => x.Total!.Value);
+        foreach (var (node, row) in ranked.Zip(classified))
+        {
+            var result = node.Elements().Single(x => x.Name.LocalName == "AL_result");
+            Check(Child(result, "Timerun1") == Stamp(row.Run1!.Value) && Child(result, "Timerun2") == Stamp(row.Run2!.Value)
+                && Child(result, "Totaltime") == Stamp(row.Total!.Value) && Child(result, "Diff") == Stamp(row.Total.Value - winner),
+                $"XML times or gap differ for bib {row.Bib}.");
+        }
         var expectedStatuses = expected.Where(x => x.Total is null)
             .Select(x => x.Status + (x.Run1 is null ? "1" : "2")).Order(StringComparer.Ordinal).ToArray();
         var actualStatuses = notRanked.Select(x => x.Attribute("Status")!.Value).Order(StringComparer.Ordinal).ToArray();
