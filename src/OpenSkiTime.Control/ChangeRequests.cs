@@ -36,6 +36,8 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
     private TaskCompletionSource? _leavingTiming;
     private sealed record PanelWork(Guid Id, TaskCompletionSource Done);
     private PanelWork? _panelWork;
+    private sealed record DeviceWork(CancellationTokenSource Stop, TaskCompletionSource Done);
+    private DeviceWork? _deviceWork;
     private int _paused;
     private int _waiters;
     private DateTimeOffset Now => workspace.Environment.Clock.GetUtcNow();
@@ -119,6 +121,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             var change = await prepare(ct);
             Check(change, generation, localAction);
             if (change.ViaPanel && _panelWork is not null) { return Busy(id); }
+            if (request.Command == "devices.configure" && _deviceWork is not null) { return Busy(id); }
             if (_printing is not null && (change.Print is not null || localAction && change.Edit.Kind == EditorKind.Pdf))
             { return Busy(id); }
             if (UploadBusy(change)) { return Busy(id); }
@@ -209,6 +212,7 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             // The desktop needs to distinguish an operator click from a skipped approval.
             if (change.Edit.Kind == EditorKind.Series || context.Command == "app.navigate")
             { await SaveAcrossDeviceDrainAsync(change, context, ct); }
+            else if (context.Command == "devices.configure") { await SaveDevicesAsync(change, context, ct); }
             else if (change.ViaPanel) { await SaveThroughPanelAsync(change, context, ct); }
             else if (change.Edit.Kind == EditorKind.Pdf)
             { await WithPrinterAsync(id, () => change.Save(context, ct)); }
@@ -246,6 +250,24 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
             await _admission.WaitAsync(CancellationToken.None);
             _leavingTiming.TrySetResult();
             _leavingTiming = null;
+        }
+    }
+
+    // The local claim prevents a duplicate save. Keep unrelated commands and approval decisions available
+    // while USB identification runs. The desktop rechecks the target and device state before saving.
+    private async Task SaveDevicesAsync(PreparedChange change, CommandContext context, CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var work = _deviceWork = new(stop, new(TaskCreationOptions.RunContinuationsAsynchronously));
+        _admission.Release();
+        try { await change.Save(context, stop.Token); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        { throw new TimingBlockedException("Timing device configuration was cancelled."); }
+        finally
+        {
+            await _admission.WaitAsync(CancellationToken.None);
+            _deviceWork = null;
+            work.Done.TrySetResult();
         }
     }
 
@@ -446,6 +468,13 @@ public sealed partial class ChangeRequests(SeriesWorkspace workspace, Func<bool>
         await _admission.WaitAsync();
         try
         {
+            if (_deviceWork is { } devices)
+            {
+                devices.Stop.Cancel();
+                _admission.Release();
+                await devices.Done.Task;
+                await _admission.WaitAsync();
+            }
             if (_leavingTiming is { } leaving)
             {
                 _admission.Release();

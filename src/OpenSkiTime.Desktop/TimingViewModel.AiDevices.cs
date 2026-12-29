@@ -54,27 +54,37 @@ public sealed partial class TimingViewModel
 
     internal async Task SetDevicesFromClientAsync(DeviceChange change, CancellationToken ct)
     {
-        await Dispatcher.UIThread.InvokeAsync(async () =>
+        IReadOnlyList<TimyUsbDeviceInfo>? timys = null;
+        var request = 0;
+        if (change.Settings.Assignments.Any(x => x.Connection.Source == TimingSourceType.TimyUsb))
         {
+            var identification = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                CheckDeviceChange(change, ct);
+                return Views.TimingSettings.StartClientIdentification(ct);
+            }, DispatcherPriority.Normal, ct);
+            request = identification.Request;
+            // Do not require a UI continuation to cancel a USB wait during shutdown.
+            timys = await identification.Read.WaitAsync(ct).ConfigureAwait(false);
+        }
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            // The operator may have opened an editor or started a clock while the Timys answered.
             var store = CheckDeviceChange(change, ct);
             var configuration = change.Settings;
-            IReadOnlyList<TimyUsbDeviceInfo>? timys = null;
-            if (configuration.Assignments.Any(x => x.Connection.Source == TimingSourceType.TimyUsb))
+            if (timys is not null)
             {
-                timys = await Views.TimingSettings.ReadTimysForClientAsync(ct);
-                // The operator may have opened an editor or started a clock while the Timys answered.
-                CheckDeviceChange(change, ct);
                 if (Views.Settings.HasTimerEquipmentDraft())
                 { throw new TimingBlockedException("Finish editing the timing report equipment first."); }
-                configuration = Views.TimingSettings.ResolveClientTimys(configuration, timys);
+                configuration = Views.TimingSettings.ResolveClientTimys(request, configuration, timys);
             }
             foreach (var assignment in configuration.Assignments) { CheckClientReplay(assignment.Connection); }
             store.Save(configuration, change.Expected);
-            if (timys is not null) { Views.TimingSettings.RememberTimys(timys); }
+            if (timys is not null) { Views.TimingSettings.RememberTimys(timys, fromClient: true); }
             Views.TimingSettings.SavedTimingPreferences = configuration;
             Views.TimingSettings.ApplyTimingConfiguration(configuration, primary: true, backup: true);
             TimingConfigured = true;
-            TimingSettingsSaved();
-        });
+            TimingSettingsSaved(fromClient: true);
+        }, DispatcherPriority.Normal, ct);
     }
 }

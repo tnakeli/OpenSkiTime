@@ -113,10 +113,11 @@ public sealed partial class SettingsViewModel
 
     /// <summary>Fills the printed numbers of the chosen Timys in the saved report equipment, once per change, so a number the
     /// operator enters there stays. Returns what to tell the operator.</summary>
-    internal string UseTimyNumbersInReport()
+    internal string UseTimyNumbersInReport(bool fromClient)
     {
         var numbers = ReportTimyNumbers();
         if (numbers.SequenceEqual(ConfiguredTimyNumbers)) { return ""; }
+        if (numbers.All(string.IsNullOrEmpty)) { ConfiguredTimyNumbers = numbers; return ""; }
         EnsureReportSettingsLoaded();
         if (_reportDefaults is not { } saved) { return ""; } // unreadable defaults are not replaced
         var devices = ReportDevices(saved);
@@ -132,7 +133,21 @@ public sealed partial class SettingsViewModel
         }
         if (filled.Count != 0)
         {
-            try { UseReportDefaults(ReportDefaultsStore.Save(WithReportDevices(saved, devices), saved)); Views.Window.RecordDesktopAction("preferences.reportDevices"); }
+            try
+            {
+                var defaults = ReportDefaultsStore.Save(WithReportDevices(saved, devices), saved);
+                if (fromClient)
+                {
+                    // The client claim covers the local preferences. Never queue a desktop save into the event.
+                    _reportDefaults = defaults;
+                    Views.TimingReport.ApplyClientDefaults(defaults);
+                }
+                else
+                {
+                    UseReportDefaults(defaults);
+                    Views.Window.RecordDesktopAction("preferences.reportDevices");
+                }
+            }
             // The timing settings themselves are saved; the next change tries this again.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DomainValidationException or SeriesConflictException)
             { return " Timing report equipment was not updated: " + ex.Message; }

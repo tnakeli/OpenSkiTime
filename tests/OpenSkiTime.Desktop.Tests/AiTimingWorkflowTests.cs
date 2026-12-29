@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using OpenSkiTime.AiControl;
 using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
+using OpenSkiTime.Domain;
 using OpenSkiTime.Persistence;
 using OpenSkiTime.Timing;
 using Xunit;
@@ -32,12 +33,24 @@ public partial class DesktopWorkflowTests
                 Details = { [SyntheticTimyB] = ("00123456", "V24.C1"), [other] = ("00654321", "V24.C2") }
             };
             catalog.Timys.Add(new(other, "Timy3 USB Device", ""));
+            var file = Path.Combine(root, "race.ost");
+            var date = new DateOnly(2026, 12, 1);
+            await using (var seed = new SeriesWorkspace(new SqliteSeriesFileStore()))
+            {
+                var series = await seed.CreateAsync(file, new("Example", "Test", "Test", date, date, "FIN", "2026/27"));
+                await seed.SaveCompetitionAsync(null, new("Club", "SL", date, Discipline.Slalom, RaceType.Club, 2, 0), series.Revision);
+            }
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
-            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = file }, uiPreferencesStore: preferences,
                 timingPreferencesStore: devices, deviceCatalog: catalog, reportDefaultsStore: reports, timingDeviceCache: new(local),
                 recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
             vm.AuditTrail.LoadUiPreferences();
             vm.TimingSettings.LoadTimingPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            var race = Assert.Single(vm.Series.Competitions);
+            await vm.TimingReport.SelectReportCompetitionAsync(race);
+            Assert.Equal(race.Id, vm.TimingReport.DraftCompetitionId);
+            Assert.Null(await workspace.ReadTimingReportAsync(race.Id));
             await using var client = new RaceClient(local, channel);
             await client.InitializeAsync();
 
@@ -61,6 +74,10 @@ public partial class DesktopWorkflowTests
             Assert.Equal("00123456", vm.TimingSettings.TimingStartRole.TimyNumber);
             Assert.Equal("00654321", vm.TimingSettings.BackupTimingRoles[0].TimyNumber);
             Assert.Equal(("00123456", "00654321"), (reports.Load().TimerA.Serial, reports.Load().TimerB.Serial));
+            // The equipment is a local preference. An open report must not autosave it as a desktop edit.
+            Assert.False(vm.TimingReport.HasTimingReportEdits);
+            Assert.True(await vm.TimingReport.FlushTimingReportAsync());
+            Assert.Null(await workspace.ReadTimingReportAsync(race.Id));
             var settings = (await client.CallAsync("report.settings", new { })).Result!.Value;
             Assert.Equal("00123456", settings.GetProperty("timerA").GetProperty("serial").GetString());
             var saved = devices.Load()!;
@@ -72,6 +89,25 @@ public partial class DesktopWorkflowTests
             await Configure(saved.BackupFinish.Connection.UsbId, saved.Finish.Connection.UsbId);
             Assert.Equal(("00654321", "00123456"), (reports.Load().TimerA.Serial, reports.Load().TimerB.Serial));
             Assert.Equal("00654321", vm.Settings.ReportDefaultDevices[0].Serial);
+            // A stalled USB helper cannot hold up an unrelated change or keep the window from pausing changes.
+            var stalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            catalog.Answered = stalled.Task;
+            var cancelled = Configure(saved.Finish.Connection.UsbId, saved.BackupFinish.Connection.UsbId, ControlErrors.Blocked);
+            try
+            {
+                await WaitTimingAsync(vm, () => !vm.TimingSettings.TimyIdentificationTask.IsCompleted);
+                var app = await ControlCall(local, "app.status");
+                var id = Guid.NewGuid();
+                var navigate = await ControlCall(local, "app.navigate", new { request_id = id, basis = app.Basis, view = "Competitors" }, id);
+                Assert.Null(navigate.Error);
+                await vm.Control.Requests!.PauseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await cancelled.WaitAsync(TimeSpan.FromSeconds(5));
+                vm.Control.Requests.Resume();
+            }
+            finally { stalled.TrySetResult(); }
+            await vm.TimingSettings.TimyIdentificationTask;
+            Assert.Equal(saved.BackupFinish.Connection.UsbId, devices.Load()!.Finish!.Connection.UsbId);
+
             // The operator starts editing a report row while the client is waiting for the USB reply.
             var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             catalog.Answered = answer.Task;
@@ -86,6 +122,52 @@ public partial class DesktopWorkflowTests
             Assert.Equal("draft", vm.Settings.ReportDefaultDevices[0].Serial);
             Assert.Equal("00654321", reports.Load().TimerA.Serial);
             Assert.Equal(saved.BackupFinish.Connection.UsbId, devices.Load()!.Finish!.Connection.UsbId);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
+    public async Task AiTimingKeepsUnsavedReportEquipmentOnTheFirstSettingsVisit()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var preferences = new UiPreferencesStore(root);
+            preferences.SaveAiControl(true, true);
+            var devices = new TimingPreferencesStore(root);
+            var reports = new TimingReportDefaultsStore(root);
+            const string timy = @"SN\TIMY3\123456";
+            devices.SaveKnownTimys(new Dictionary<string, KnownTimy> { [timy] = new("00987654", true) });
+            var connection = new TimingConnection(TimingSourceType.TimyUsb) { UsbId = timy };
+            devices.Save(new([new(TimingRole.Start, connection, 0), new(TimingRole.Finish, connection, 1)]));
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), uiPreferencesStore: preferences,
+                timingPreferencesStore: devices, reportDefaultsStore: reports, timingDeviceCache: new(root),
+                recentSeriesStore: new(root), backupPreferencesStore: new(root), fisStore: new(root));
+            vm.AuditTrail.LoadUiPreferences();
+            vm.TimingSettings.LoadTimingPreferences();
+            await vm.Settings.ShowTimingReportSettingsCommand.ExecuteAsync(null);
+            await vm.Timing.TimingListeningTask;
+            Assert.NotNull(vm.Settings.LoadedReportDefaults);
+            vm.Settings.ReportDefaultDevices[0].Serial = "draft";
+            vm.Settings.ReportDefaultChief.LastName = "EXAMPLE";
+
+            async Task<ControlReply> Configure(string source)
+            {
+                var read = await ControlCall(root, "devices.list");
+                var id = Guid.NewGuid();
+                var rows = new[] { new { role = "Start", source, channel = 0 }, new { role = "Finish", source, channel = 1 } };
+                return await ControlCall(root, "devices.configure", new { request_id = id, basis = read.Basis,
+                    assignments = JsonSerializer.Serialize(rows) }, id);
+            }
+
+            Assert.Null((await Configure("Simulator")).Error);
+            Assert.Equal(ControlErrors.Blocked, (await Configure("TimyUsb")).Error?.Code);
+            Assert.Equal("draft", vm.Settings.ReportDefaultDevices[0].Serial);
+            Assert.Equal("EXAMPLE", vm.Settings.ReportDefaultChief.LastName);
+            Assert.Empty(reports.Load().TimerA.Serial);
+            Assert.Equal(TimingSourceType.Simulator, devices.Load()!.Start!.Connection.Source);
         }
         finally { Directory.Delete(root, true); }
     }

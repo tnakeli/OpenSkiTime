@@ -278,9 +278,9 @@ public sealed partial class TimingViewModel
         }
     }
 
-    private void TimingSettingsSaved()
+    private void TimingSettingsSaved(bool fromClient = false)
     {
-        TimingSettingsStatus = "Timing settings saved on this computer." + Views.Settings.UseTimyNumbersInReport();
+        TimingSettingsStatus = "Timing settings saved on this computer." + Views.Settings.UseTimyNumbersInReport(fromClient);
         RefreshBackupClockStatus();
         RefreshHandClockStatus();
     }

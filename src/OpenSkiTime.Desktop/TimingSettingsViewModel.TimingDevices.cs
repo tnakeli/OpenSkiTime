@@ -50,19 +50,19 @@ public sealed partial class TimingSettingsViewModel
         _knownTimysChanged = true;
     }
 
-    internal void SaveKnownTimys()
+    internal void SaveKnownTimys(bool fromClient = false)
     {
         if (!_knownTimysChanged) { return; }
         if (timingPreferencesStore is not null)
         {
             timingPreferencesStore.SaveKnownTimys(_knownTimys);
-            Views.Window.RecordDesktopAction("devices.knownTimys");
+            if (!fromClient) { Views.Window.RecordDesktopAction("devices.knownTimys"); }
         }
         _knownTimysChanged = false;
     }
 
     // What the connected Timys reported replaces what was known, a typed number included; what a Timy does not report stays.
-    private void LearnFromTimys()
+    private void LearnFromTimys(bool fromClient)
     {
         var changes = new List<KeyValuePair<string, KnownTimy>>();
         foreach (var x in _connectedTimys.Where(x => x.Serial.Length != 0))
@@ -74,7 +74,7 @@ public sealed partial class TimingSettingsViewModel
         if (changes.Count == 0) { return; }
         KnowTimys(changes);
         if (Views.Timing.IsTimingDevicesOpen) { Views.Timing.OnTimingSettingChanged(); return; }
-        try { SaveKnownTimys(); }
+        try { SaveKnownTimys(fromClient); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // saved with the next settings change
     }
 
@@ -131,14 +131,11 @@ public sealed partial class TimingSettingsViewModel
     }
 
     // Ask before saving, without changing the open editors. A newer device refresh supersedes this answer.
-    internal async Task<IReadOnlyList<TimyUsbDeviceInfo>> ReadTimysForClientAsync(CancellationToken ct)
+    internal (int Request, Task<IReadOnlyList<TimyUsbDeviceInfo>> Read) StartClientIdentification(CancellationToken ct)
     {
-        var request = ++_timyIdentification;
         var read = DeviceCatalog.IdentifyTimysAsync(ct);
         TimyIdentificationTask = read;
-        var timys = await read;
-        if (request != _timyIdentification) { throw new SeriesConflictException(); }
-        return timys;
+        return (++_timyIdentification, read);
     }
 
     private static string BySerial(IReadOnlyList<TimyUsbDeviceInfo> timys, string id)
@@ -150,8 +147,9 @@ public sealed partial class TimingSettingsViewModel
         return !chosen.Any(a => chosen.Any(b => TimyUsbIdentity.IsAmbiguous(a, b)));
     }
 
-    internal TimingRoleConfiguration ResolveClientTimys(TimingRoleConfiguration settings, IReadOnlyList<TimyUsbDeviceInfo> timys)
+    internal TimingRoleConfiguration ResolveClientTimys(int request, TimingRoleConfiguration settings, IReadOnlyList<TimyUsbDeviceInfo> timys)
     {
+        if (request != _timyIdentification) { throw new SeriesConflictException(); }
         var useSerial = CanChooseBySerial(timys, settings.Assignments.Where(x => x.Connection.Source == TimingSourceType.TimyUsb)
             .Select(x => x.Connection.UsbId));
         TimingSourceAssignment Resolve(TimingSourceAssignment assignment)
@@ -169,11 +167,11 @@ public sealed partial class TimingSettingsViewModel
         return settings with { Assignments = settings.Assignments.Select(Resolve).ToArray() };
     }
 
-    internal void RememberTimys(IReadOnlyList<TimyUsbDeviceInfo> timys)
+    internal void RememberTimys(IReadOnlyList<TimyUsbDeviceInfo> timys, bool fromClient = false)
     {
         _connectedTimys = timys;
         _timysIdentified = true;
-        LearnFromTimys();
+        LearnFromTimys(fromClient);
     }
 
     // A port choice can follow the device once it reports its serial and all roles remain unambiguous.
