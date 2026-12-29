@@ -94,7 +94,7 @@ This setting covers replies from this window's CLI and MCP connection. Bibs, res
 
 Read `app.status` in the intended window first. Use its basis with `series.open`, `series.create`, `series.close` or `series.backup`. Give the open event ID for a close or backup. Creation uses the same default age classes as the application. The desktop shows “Creating event series…” while it prepares the database and reads the cached FIS list in the background. Wait for the command result before editing the new series. During a desktop race save, the status bar shows “Saving race…” and editing resumes when the save finishes. This changes only the desktop progress display and scheduling. The race commands and their arguments are unchanged. An older supported file requires `series.upgrade`, which backs up the original before upgrading and opening it. Check the file path on the approval card.
 
-Use `app.navigate` with that window's status basis to show a view. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while a competitor is on course, a dialog is active or the operator is editing. Read the status again after the operator has finished.
+Use `app.navigate` with that window's status basis to show a view. Use `Competitions` to open **Races** and `Competitors` to open **Competitors**. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while a competitor is on course, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 
 Read `backups.settings` before using `backups.configure`. Choose an existing local folder separate from the event file. Read `categories.preset` before copying a set of age classes. `categories.store` saves the event's rules for reuse on this computer. `categories.load` replaces the event's rules with that set. Check the direction of the copy before approving it.
 
@@ -463,7 +463,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `SettingsViewModel.ShowAboutCommand` | Show about | Excluded because local presentation or clipboard only | — | — |
 | `AuditTrailViewModel.ShowAuditTrailCommand` | Show audit trail | `app.navigate` | Change | ControlChangeTests |
 | `TimingViewModel.ShowBackupCommand` | Show backup | Excluded because local presentation or clipboard only | — | — |
-| `MainViewModel.ShowCompetitionsCommand` | Show competitions | `app.navigate` | Change | ControlChangeTests |
+| `MainViewModel.ShowCompetitionsCommand` | Show Races | `app.navigate` | Change | ControlChangeTests |
 | `MainViewModel.ShowCompetitorsCommand` | Show competitors | `app.navigate` | Change | ControlChangeTests |
 | `DrawViewModel.ShowDrawListCommand` | Show draw list | `app.navigate` | Change | ControlChangeTests |
 | `AuditTrailViewModel.ShowLocalAuditLogCommand` | Show local audit log | Excluded because diagnostics may include private data | — | — |

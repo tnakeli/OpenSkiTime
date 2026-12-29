@@ -24,7 +24,7 @@ internal sealed partial class SqliteSeriesFileSession
             if (ambiguous)
             {
                 throw new DomainValidationException("A calendar race matches different or several competitions by codex and FIS race ID. "
-                    + "Check the codices in Competitions. No fields were changed.");
+                    + "Check the codices in Races. No fields were changed.");
             }
             for (var i = 0; i < imported.Length; i++)
             {

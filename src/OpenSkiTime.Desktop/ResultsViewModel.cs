@@ -123,7 +123,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
             Views.RaceSetup.RememberInformationDraft(); Views.RaceSetup.ClearInformationSelection();
             Views.RaceSetup.ResultsJury.Clear(); Views.RaceSetup.ResultsRuns.Clear(); ResultsCategory = "";
             ResultsPointsList = ""; Views.RaceSetup.ResultsPointsValidity = "";
-            ResultsState = "No FIS competition in this series. Check FIS competition and enter a FIS codex in Competitions; existing start lists are preserved.";
+            ResultsState = "No FIS competition in this series. Check FIS competition and enter a FIS codex in Races; existing start lists are preserved.";
             OnResultsReadyChanged();
             return;
         }
@@ -140,7 +140,7 @@ public sealed partial class ResultsViewModel(DesktopViewModels views, SeriesWork
             }
             if (currentCompetition.Values.RaceType != RaceType.Fis)
             {
-                ResultsState = $"{competition.Values.ShortLabel} is a {competition.Values.RaceType} race, not a FIS competition. Select a FIS race in Competitions.";
+                ResultsState = $"{competition.Values.ShortLabel} is a {competition.Values.RaceType} race, not a FIS competition. Select a FIS race in Races.";
                 return;
             }
             await Views.RaceSetup.LoadRaceInformationAsync(competition, () => load == _resultsLoad);

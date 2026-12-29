@@ -75,7 +75,7 @@
     <Border Grid.Row="1" IsEnabled="{Binding Series.CanChangeWorkspace}" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,0,12,0">
       <WrapPanel Classes="sectionNavigation" Orientation="Horizontal">
         <Button Content="Event series" Command="{Binding Navigation.ShowSeriesCommand}" Click="Navigation_Click" Classes="sectionNav" Classes.active="{Binding Navigation.IsSeriesSection}" />
-        <Button Content="Competitions" Command="{Binding Navigation.ShowCompetitionsCommand}" Click="Navigation_Click" IsEnabled="{Binding Series.CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding Navigation.IsCompetitionsSection}" />
+        <Button Content="Races" Command="{Binding Navigation.ShowCompetitionsCommand}" Click="Navigation_Click" IsEnabled="{Binding Series.CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding Navigation.IsCompetitionsSection}" />
         <Button Content="Competitors" Command="{Binding Navigation.ShowCompetitorsCommand}" Click="Navigation_Click" IsEnabled="{Binding Series.CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding Navigation.IsCompetitorsSection}" />
         <Button Name="DrawMenuButton" Content="Start lists" Click="DrawMenu_Click" IsEnabled="{Binding Series.CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding Navigation.IsDrawSection}" />
         <Button Name="TimingMenuButton" Content="Timing" Click="TimingMenu_Click" IsEnabled="{Binding Series.CanEditCompetitions}" Classes="sectionNav" Classes.active="{Binding Navigation.IsTimingSection}" />
@@ -218,7 +218,7 @@
         <!-- The competitions and the race organization (jury, course setters, forerunners) on their own tabs; the strip
              holds only the headers. -->
         <TabControl Name="CompetitionsTabs" Classes="pageTabs" Padding="0" SelectedIndex="{Binding RaceSetup.SelectedCompetitionsTab}">
-          <TabItem Name="CompetitionsTab" Header="Competitions" />
+          <TabItem Name="CompetitionsTab" Header="Races" />
           <TabItem Name="OrganizationTab" Header="Organization" />
         </TabControl>
         <StackPanel Name="OrganizationWorkspace" Spacing="8" IsVisible="{Binding RaceSetup.IsOrganizationTab}">

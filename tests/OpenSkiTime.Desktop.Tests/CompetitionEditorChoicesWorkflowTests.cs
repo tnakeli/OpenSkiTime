@@ -43,7 +43,7 @@ public partial class DesktopWorkflowTests
             var heights = fields.GroupBy(x => x.Bounds.Height).ToArray();
             Assert.True(heights.Length == 1, string.Join("; ", heights.Select(g => $"{g.Key}px: {string.Join(", ", g.Select(x => x.GetType().Name).Distinct())}")));
 
-            // Competitions is full width: the list, the right-hand cards and the action bar end on the same edge,
+            // The Races view is full width: the list, the right-hand cards and the action bar end on the same edge,
             // and the share-to-all checkboxes of a card row sit on one line.
             double Right(Control c) => c.TranslatePoint(new Point(c.Bounds.Width, 0), window)!.Value.X;
             double Top(Control c) => c.TranslatePoint(new Point(0, 0), window)!.Value.Y;

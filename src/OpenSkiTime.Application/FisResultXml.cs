@@ -32,13 +32,13 @@ public static class FisResultXml
         var competition = plan.Competition;
         details = details with { Information = details.Information?.WithCompetitionCourse(competition) };
         var calendar = competition.Calendar?.Validated();
-        var category = Required(string.IsNullOrWhiteSpace(calendar?.Category) ? details.Category : calendar.Category, "FIS calendar category in Competitions");
+        var category = Required(string.IsNullOrWhiteSpace(calendar?.Category) ? details.Category : calendar.Category, "FIS calendar category in Races");
         var technicalDelegate = calendar?.TechnicalDelegate is { } sharedTd
             ? new FisPerson(sharedTd.FirstName, sharedTd.LastName, sharedTd.Nation, sharedTd.Number) : details.TechnicalDelegate;
         var nation = Required(string.IsNullOrWhiteSpace(calendar?.Nation) ? series.Nation : calendar.Nation, "organizing nation");
         var gender = plan.Gender == Gender.Male ? "M" : "W";
         if (!string.IsNullOrWhiteSpace(calendar?.Gender) && calendar.Gender != gender)
-        { throw new DomainValidationException("Competition calendar gender differs from the drawn starter group. Review Competitions and the start list."); }
+        { throw new DomainValidationException("Competition calendar gender differs from the drawn starter group. Review Races and the start list."); }
         if (nation.Length != 3) { throw new DomainValidationException("Use a three-letter organizing nation."); }
         if (race.Rows.Count == 0 || race.Rows.Any(x => x.Entry.Entrant.Athlete.FederationCode is null
             || string.IsNullOrWhiteSpace(x.Entry.Entrant.Athlete.Surname)

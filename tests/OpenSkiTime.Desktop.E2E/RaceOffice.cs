@@ -122,7 +122,7 @@ internal sealed class RaceOffice(DesktopApp app, SyntheticRace race, Action<stri
 
     public void CreateCompetition()
     {
-        Navigate("Competitions");
+        Navigate("Races");
         app.Click("Add competition");
         Pause(400);
         var c = race.Competition;

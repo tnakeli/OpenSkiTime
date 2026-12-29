@@ -7,7 +7,7 @@ using OpenSkiTime.Domain;
 
 namespace OpenSkiTime.Desktop;
 
-// Race setup lists every parameter of one race on tabs, with how many are given; Competitions > Organization edits the
+// Race setup lists every parameter of one race on tabs, with how many are given; Races > Organization edits the
 // race's jury, course setters and forerunners. Both use the shared race information editors (see RaceInformation) for
 // the race chosen here, and Race setup also the competition editor (see SaveCompetition).
 public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWorkspace workspace,
@@ -126,12 +126,12 @@ public sealed partial class RaceSetupViewModel(DesktopViewModels views, SeriesWo
             if (load != _setupLoad) { return; }
             await LoadRaceInformationAsync(competition, () => load == _setupLoad);
             if (load != _setupLoad) { return; }
-            // Race setup edits the competition's own details with the competition editor of Competitions; unsaved
+            // Race setup edits the competition's own details with the editor in Races; unsaved
             // changes there are kept, and the Competition and Course tabs stay closed until they are saved or discarded.
             if (Views.Navigation.IsRaceSetupSection && (Views.Competitions.SelectedCompetition?.Id != competition.Id || !Views.Competitions.IsCompetitionEditing))
             {
                 if (CompetitionEditorHasChanges())
-                { Views.Window.SetStatus("The competition editor has unsaved changes. Save or discard them in Competitions to edit this race's details here.", error: true); }
+                { Views.Window.SetStatus("The competition editor has unsaved changes. Save or discard them in Races to edit this race's details here.", error: true); }
                 else { Views.Competitions.SelectedCompetition = competition; }
             }
         });

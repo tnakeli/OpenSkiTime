@@ -87,8 +87,8 @@ public sealed partial class SeriesViewModel
     private static string MissingCodexNote(FisCalendarEvent selected) => selected.MissingCodexCount switch
     {
         0 => "",
-        1 => " One race has no FIS codex yet; enter it in Competitions when FIS publishes it.",
-        var count => $" {count} races have no FIS codex yet; enter them in Competitions when FIS publishes them."
+        1 => " One race has no FIS codex yet; enter it in Races when FIS publishes it.",
+        var count => $" {count} races have no FIS codex yet; enter them in Races when FIS publishes them."
     };
 
     private bool CanUseSeriesCalendarEvent => !IsSeriesCalendarBusy && SelectedSeriesCalendarEvent is not null;
@@ -135,7 +135,7 @@ public sealed partial class SeriesViewModel
                     Views.RaceSetup.InvalidateCompetitionInformation(details.Competitions.Select(x => x.Id));
                     if (Views.Competitions.EditingCompetitionId is { } id) { Views.Competitions.SelectedCompetition = Competitions.FirstOrDefault(x => x.Id == id); }
                     IsSeriesCalendarOpen = false;
-                    Views.Window.SetStatus($"FIS event and {selected.Competitions.Count} competitions saved. Missing TD details remain available for manual review in Competitions."
+                    Views.Window.SetStatus($"FIS event and {selected.Competitions.Count} competitions saved. Missing TD details remain available for manual review in Races."
                         + MissingCodexNote(selected));
                 }
             });

@@ -125,7 +125,7 @@ public sealed partial class TimingReportViewModel(DesktopViewModels views, Serie
         if (!Views.Navigation.IsTimingReportSection) { return; }
         await Views.Timing.TimingListeningTask; // capture of the view just left has ended
         var race = Views.Series.Competitions.FirstOrDefault(x => x.Id == Views.Navigation.ActiveRaceId) ?? Views.Series.Competitions.FirstOrDefault();
-        if (race is null) { ReportStatus = "Add a competition in Competitions first."; return; }
+        if (race is null) { ReportStatus = "Add a competition in Races first."; return; }
         if (!await FlushTimingReportAsync()) { return; }
         ReportCompetition = race;
         await LoadTimingReportAsync();

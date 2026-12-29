@@ -209,7 +209,7 @@ public sealed class CompetitorEditingVideoTests
 
     private static void AddGiantSlalom(DesktopApp app, RaceOffice office, SyntheticRace race)
     {
-        office.Navigate("Competitions");
+        office.Navigate("Races");
         app.Click("Add competition");
         office.Pause(400);
         const string form = "New competition";

@@ -91,7 +91,7 @@ public sealed partial class RaceSetupViewModel
         var td = c.Calendar?.TechnicalDelegate;
         var person = td is null ? _legacyDelegates.GetValueOrDefault(key) ?? new("", "", "") : new FisPerson(td.FirstName, td.LastName, td.Nation, td.Number);
         ResultsTechnicalDelegateText = string.IsNullOrWhiteSpace(person.LastName)
-            ? "Technical delegate: enter details in Competitions."
+            ? "Technical delegate: enter details in Races."
             : $"Technical delegate: {person.LastName} {person.FirstName} ({person.Nation}) · TD {person.Number}";
         ResultsCourseSummary = $"{c.Name} · {c.Date:yyyy-MM-dd} · {c.Discipline} · codex {c.FisCode} · {c.Calendar?.Location ?? Views.Series.CurrentSeries?.Values.Location}";
         Views.Competitors.EnsureFisListLoaded();

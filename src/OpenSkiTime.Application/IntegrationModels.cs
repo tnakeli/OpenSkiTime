@@ -7,7 +7,7 @@ public sealed record FisCalendarEvent(int Id, int Season, string Name, string Lo
     string Organizer, DateOnly StartDate, DateOnly EndDate, IReadOnlyList<CompetitionValues> Competitions, bool HasEventName = true)
 {
     public int CompetitionCount => Competitions.Count;
-    /// <summary>Races FIS has not given a codex yet; the operator enters it in Competitions.</summary>
+    /// <summary>Races FIS has not given a codex yet; the operator enters it in Races.</summary>
     public int MissingCodexCount => Competitions.Count(x => x.FisCode is null);
     public string Display => $"{StartDate:dd.MM.yyyy}–{EndDate:dd.MM.yyyy} · {Location} · {Nation} · {Name} · {Competitions.Count} races";
 }

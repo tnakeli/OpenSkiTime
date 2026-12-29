@@ -766,7 +766,8 @@ public partial class DesktopWorkflowTests
             Click(window, "Save series");
             await vm.Series.SaveSeriesCommand.ExecutionTask!;
             Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
-            Click(window, "Competitions");
+            Click(window, "Races");
+            Assert.Equal("Races", window.FindControl<TabItem>("CompetitionsTab")!.Header);
             Click(window, "Add competition");
             vm.Competitions.CompetitionName = "Slalom";
             vm.Competitions.CompetitionShortLabel = "3.1 SL";
