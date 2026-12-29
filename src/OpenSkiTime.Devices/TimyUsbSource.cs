@@ -14,6 +14,8 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
     Func<string, string>? timyName = null) : ITimingSource, IOrderedTimingSource
 {
     private volatile TimyUsbSubscription? _current;
+    private readonly TimyDisplayLog _displays = TimyDisplayLog.Shared;
+    private readonly Guid _logId = Guid.NewGuid();
 
     /// <summary>Waits until every line the helper received before this call has been passed on (a flush through the helper's
     /// own output order). Without a connection there is nothing waiting.</summary>
@@ -41,9 +43,9 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
 
     // Tests replace the host process; a shared host otherwise serves every Timy USB source of the application.
     internal TimyUsbSource(TimyUsbHubs hubs, string? deviceId, string sdkDirectory, bool retry = false, TimeSpan? retryDelay = null,
-        TimeSpan? flushTimeout = null, Func<string, string>? describe = null)
+        TimeSpan? flushTimeout = null, Func<string, string>? describe = null, TimyDisplayLog? displayLog = null)
         : this(deviceId, sdkDirectory, retry, retryDelay)
-    { _hubs = hubs; _flushTimeout = flushTimeout; _describe = describe ?? TimyUsbIds.FallbackLabel; }
+    { _displays = displayLog ?? TimyDisplayLog.Shared; _hubs = hubs; _flushTimeout = flushTimeout; _describe = describe ?? TimyUsbIds.FallbackLabel; }
 
     // Status names a Timy as the Settings list does ("Timy3 - 567890", or "Timy3 · port 13, hub 2" by its USB port). The
     // journal keeps the identity it was chosen by, or its instance ID for automatic selection.
@@ -150,11 +152,34 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
         return answers;
     }
 
+    // Only the exact SDK envelope of a single, complete time-of-day display.
+    // The SDK sometimes damages Data. Any disagreement, framing noise, extra
+    // JSON, unknown precision or second record belongs in the raw journal.
+    internal static TimeOnly? DisplayTime(byte[] envelope)
+    {
+        if (envelope.Length is < 60 or > 90) { return null; }
+        var original = Encoding.ASCII.GetString(envelope);
+        const string prefix = "{\"sdkBytes\":\"";
+        if (!original.StartsWith(prefix, StringComparison.Ordinal)) { return null; }
+        var end = original.IndexOf('"', prefix.Length);
+        Span<byte> data = stackalloc byte[16];
+        if (end < 0 || !Convert.TryFromBase64Chars(original.AsSpan(prefix.Length, end - prefix.Length), data, out var length)
+            || length < 13) { return null; }
+        var encoded = Convert.ToBase64String(data[..length]);
+        if (original != prefix + encoded + "\",\"sdkTextUtf8\":\"" + encoded + "\"}") { return null; }
+        var line = Encoding.ASCII.GetString(data[..length]);
+        if (!line.EndsWith("  \r", StringComparison.Ordinal)) { return null; }
+        var valueText = line.AsSpan(0, length - 1).Trim(' ');
+        return valueText.Length == 10 && TimeOnly.TryParseExact(valueText, "HH:mm:ss.f",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var value) ? value : null;
+    }
+
     private async Task ReceiveLinesAsync(TimyUsbSubscription subscription, Func<TransportPacket, ValueTask> receive, Action<string> status, CancellationToken ct)
     {
         // The stop is requested the moment capture stops, not when this loop next looks: input after it belongs to no capture.
         using var stopping = ct.Register(() => subscription.RequestStop(_flushTimeout ?? TimeSpan.FromSeconds(8)));
         var selection = new TimyUsbSelection(deviceId ?? "");
+        var insideLine = false;
         var joinedMidLine = false; // this stream began inside a line of the Timy (a later connection to a shared helper)
         var joinedLineEnded = false; // and that line has ended since
         // Every line before the end is delivered, also while storage is slow; nothing here is cancelled.
@@ -167,9 +192,13 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                 switch (line.Kind)
                 {
                     case "T" when selection.Accepts(line.Id):
+                        var bytes = Convert.FromBase64String(line.Text);
+                        var display = joinedMidLine || insideLine ? null : DisplayTime(bytes);
+                        if (display is { } time) { _displays.Record(line.ReceivedAt, time, _logId); }
+                        insideLine = display is null && (TimyUsbIds.EndsInsideLine(line.Text) ?? insideLine);
                         await receive(new(joinedMidLine ? AlgeDecoderFactory.TimySdkJoinedMidLine : "alge-timy-sdk/v1", _source,
-                            _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromBase64String(line.Text), line.ReceivedAt)
-                            { Monotonic = line.Monotonic });
+                            _stream.ToString(System.Globalization.CultureInfo.InvariantCulture), bytes, line.ReceivedAt)
+                            { Monotonic = line.Monotonic, TimyDisplay = display });
                         // The joined decoding covers the rest of the line begun before the join and nothing after: once
                         // input has ended a line and stops at a line end, the stream goes on as plain SDK input. A new
                         // decoder for it (after a run change, which waits for a line end) then starts at a line end.
@@ -185,7 +214,7 @@ public sealed class TimyUsbSource(string? deviceId = null, string? sdkDirectory 
                         if (selection.Accepts(line.Id)) { break; } // replayed to a later subscriber, already counted
                         if (selection.Connect(line.Id, line.Serial))
                         {
-                            _stream++; joinedMidLine = false; _source = "Timy:" + (selection.IsSerialChoice ? selection.RequestedId : line.Id);
+                            _stream++; joinedMidLine = false; insideLine = false; _source = "Timy:" + (selection.IsSerialChoice ? selection.RequestedId : line.Id);
                             status("Connected · " + Describe(selection.IsSerialChoice ? selection.RequestedId : line.Id));
                             if (line.Incomplete)
                             {

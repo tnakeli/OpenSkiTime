@@ -10,6 +10,7 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Added
 
+- Timy USB running-time displays go to a rotating local log available in debug bundles. Series files keep the evidence needed for replay and reclaim significant unused space on close when timing is idle.
 - Unexpected interface errors show a notice and keep timing running. On restart after an interruption, check clock memory and create a local debug bundle from the notice. Review failure reports before sharing.
 - **Use pseudonyms for competitors and clubs.** Select this option in Settings → AI control. Both the CLI and MCP can use a current start list and bib or a saved competitor's alias. Real names stay visible on the desktop and in local documents. Bibs and results can still identify people.
 - **Choose a window before reading a race.** When several windows are open, MCP asks for the intended instance ID.

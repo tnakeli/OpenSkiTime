@@ -1,5 +1,7 @@
 # Audit trail implementation plan
 
+An explicit local debug bundle export includes `diagnostics/timy-displays.log` when the selected window contains recognized Timy USB display readings. Only the receive time in UTC, a random connection identifier and the display value are included. The log contains no USB instance paths, serial numbers or raw device payloads. [Timing setup](timing.md#timy-usb-display-readings) describes retention and the separate portable journal.
+
 Updated 2026-12-29 for #288. Advanced mode exposes history and technical diagnostics. Bounded failure reports and per-process session markers are always enabled. A recovery notice opens the local bundle preview without advanced mode or a series. Operational behavior and limits are documented in [Audit trail and support bundles](audit-trail.md).
 
 ## Tasks

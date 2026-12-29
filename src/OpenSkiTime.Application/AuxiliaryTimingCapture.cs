@@ -277,7 +277,7 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
         TimeProvider clock, AuxiliaryCaptureSession[] sessions, ITimingSource[] sources) : IAsyncDisposable
     {
         private sealed record RunChange(Guid ListId, TaskCompletionSource Completion);
-        private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null);
+        private sealed record CaptureInput(TransportPacket? Packet = null, int Source = 0, RunChange? Change = null) : IQueuedTimingInput;
         private readonly Channel<CaptureInput> _queue = Channel.CreateBounded<CaptureInput>(
             new BoundedChannelOptions(2048) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
         private readonly CancellationTokenSource _cancel = new();
@@ -368,7 +368,8 @@ public sealed class AuxiliaryTimingWorkspace(IAuxiliaryTimingStore store, ITimin
             var switchedAt = long.MinValue;
             var prior = new HashSet<long>[sessions.Length];
             for (var i = 0; i < prior.Length; i++) { prior[i] = []; }
-            await foreach (var input in _queue.Reader.ReadAllAsync())
+            await foreach (var input in DisplayReadings.ForJournal(_queue.Reader.ReadAllAsync(), sessions.Length,
+                _ => _decoders.HasPendingInput, amount => Interlocked.Add(ref _pending, amount)))
             {
                 if (input.Change is { } requested)
                 {

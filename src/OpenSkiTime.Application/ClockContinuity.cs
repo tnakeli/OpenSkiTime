@@ -29,6 +29,13 @@ internal sealed class ClockContinuity
         => session.Options is { ContinuesClock: true, ClockGroup: null } && OpenSkiTime.Timing.TimingProtocols.DecoderProtocol(packet.Protocol) != "alge-results/v1"
             ? observations.Select(x => Apply(session, packet, x)).ToArray() : observations;
 
+    // Until the reconnect decision is final even an otherwise ordinary heartbeat
+    // can change the verdict. It must remain available to replay.
+    public bool AwaitingDecision(CaptureSession session, TimingObservation observation) =>
+        session.Options is { ContinuesClock: true, ClockGroup: null }
+        && _last.TryGetValue($"{session.Options.Device}|{session.Options.Endpoint}|{observation.Source}", out var last)
+        && last.Session != session.Id;
+
     public void Clear() { _last.Clear(); _decided.Clear(); _late.Clear(); }
 
     private TimingObservation Apply(CaptureSession session, RawTimingPacket packet, TimingObservation observation)

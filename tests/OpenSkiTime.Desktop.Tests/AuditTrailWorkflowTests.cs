@@ -165,12 +165,18 @@ public partial class DesktopWorkflowTests
                 stamp + " FIS TCP TX <xml passwd=\"PRIVATE-SECRET\">PRIVATE-PERSON</xml>",
                 stamp + " Unknown failure PRIVATE-SECRET C:\\Users\\PRIVATE-PERSON", stamp + " Authoritative state published"));
             await File.WriteAllTextAsync(Path.Combine(logs, "other.log"), "PRIVATE-SECRET");
-            var exporter = new DebugBundleExporter(new SqliteAuditTrailReader(), logs);
+            var token = Guid.NewGuid();
+            var inside = FormattableString.Invariant($"{now.UtcDateTime:O} {token:N} 10:11:12.3");
+            var outside = FormattableString.Invariant($"{now.AddHours(-2).UtcDateTime:O} {token:N} 08:11:12.3");
+            await File.WriteAllLinesAsync(Path.Combine(logs, $"timy-{Guid.NewGuid():N}.log"), [outside, "PRIVATE-SECRET", inside]);
+            var exporter = new DebugBundleExporter(new SqliteAuditTrailReader(), logs, logs);
             var destination = Path.Combine(root, "bundle.zip");
             var result = await exporter.ExportAsync(destination, new(path, false, now.AddHours(-1), now.AddHours(1)));
             Assert.True(result.Bytes > 0);
             using var zip = ZipFile.OpenRead(destination);
             Assert.Null(zip.GetEntry("series/event-series.ost"));
+            using (var display = new StreamReader(zip.GetEntry("diagnostics/timy-displays.log")!.Open()))
+            { Assert.Equal(inside, (await display.ReadToEndAsync()).Trim()); }
             foreach (var entry in zip.Entries)
             {
                 using var input = new StreamReader(entry.Open()); var contents = await input.ReadToEndAsync();

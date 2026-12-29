@@ -1,0 +1,73 @@
+namespace OpenSkiTime.Application;
+
+internal interface IQueuedTimingInput
+{
+    TransportPacket? Packet { get; }
+    int Source { get; }
+}
+
+// The first two readings establish the clock used to distinguish printed device memory.
+// The last before any other input dates that input (including late and repeated records).
+// Keep both sides of any discontinuity and every packet while a decoder has pending
+// input. Only the interior of a steady display sequence is dispensable for replay.
+internal static class DisplayReadings
+{
+    public static async IAsyncEnumerable<T> ForJournal<T>(IAsyncEnumerable<T> queue, int sources,
+        Func<int, bool> pending, Action<int> adjustPending, Action<T>? display = null) where T : class, IQueuedTimingInput
+    {
+        var previous = new TransportPacket?[sources];
+        var confirmed = new bool[sources];
+        var last = new T?[sources];
+
+        IEnumerable<T> Flush()
+        {
+            for (var i = 0; i < sources; i++)
+            {
+                if (last[i] is not { } reading) { continue; }
+                last[i] = null;
+                adjustPending(1);
+                yield return reading;
+            }
+        }
+
+        await foreach (var input in queue)
+        {
+            var index = input.Source;
+            if (input.Packet is { Protocol: "alge-timy-sdk/v1", TimyDisplay: not null, Processed: null } packet && !pending(index))
+            {
+                var steady = previous[index] is { } before && Follows(before, packet);
+                previous[index] = packet;
+                if (steady && confirmed[index])
+                {
+                    display?.Invoke(input);
+                    last[index] = input;
+                    adjustPending(-1);
+                    continue;
+                }
+                confirmed[index] = steady;
+                if (last[index] is { } anchor)
+                {
+                    last[index] = null;
+                    adjustPending(1);
+                    yield return anchor;
+                }
+            }
+            else
+            {
+                foreach (var anchor in Flush()) { yield return anchor; }
+                Array.Clear(previous);
+                Array.Clear(confirmed);
+            }
+            yield return input;
+        }
+        foreach (var anchor in Flush()) { yield return anchor; }
+    }
+
+    private static bool Follows(TransportPacket before, TransportPacket next)
+    {
+        if (before.Source != next.Source || before.Stream != next.Stream
+            || before.ReceivedAt is not { } start || next.ReceivedAt is not { } end || end <= start) { return false; }
+        var delta = next.TimyDisplay!.Value.Ticks - before.TimyDisplay!.Value.Ticks;
+        return delta is > 0 and <= TimeSpan.TicksPerSecond && Math.Abs(delta - (end - start).Ticks) <= ClockContinuity.Tolerance.Ticks;
+    }
+}

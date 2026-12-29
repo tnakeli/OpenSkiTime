@@ -67,6 +67,7 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { logs = new([], 0, 0, ["Worker logs unavailable; no log content included."]); }
             notices.AddRange(logs.Notices);
+            var displays = await Task.Run(() => Devices.TimyDisplayLog.Read(DiagnosticsDirectory, options.From, options.Until, ct), ct);
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous))
             {
                 using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
@@ -91,12 +92,13 @@ public sealed class DebugBundleExporter(IAuditTrailReader reader, string? logDir
                         using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
                         await AddAsync(name, input);
                     }
-                    await TextAsync("README.txt", "OpenSkiTime support bundle. Generated locally. Nothing was uploaded.\nDiagnostics can include reviewed failure reports and allowlisted worker events.\n" +
+                    await TextAsync("README.txt", "OpenSkiTime support bundle. Generated locally. Nothing was uploaded.\nDiagnostics can include reviewed failure reports, Timy display times and allowlisted worker events.\n" +
                         (options.IncludeSeries ? "Contains the complete saved event series with personal race data and original evidence. Share privately. ZIP is not encrypted.\n" : "Minimized diagnostics; no race file or personal record payloads included.\n"));
                     await TextAsync("environment.json", SupportDiagnostics.EnvironmentJson());
                     if (options.TimingRoles is not null) { await TextAsync("configuration-summary.json", JsonSerializer.Serialize(options.TimingRoles, s_json)); }
                     if (summary is not null) { await TextAsync("series-summary.json", JsonSerializer.Serialize(summary, s_json)); }
                     await TextAsync("diagnostics/worker-events.json", JsonSerializer.Serialize(logs, s_json));
+                    if (displays.Length != 0) { await TextAsync("diagnostics/timy-displays.log", displays); }
                     // Export only the bytes shown in the preview. Never discover new reports after consent.
                     var index = 0;
                     foreach (var report in options.ReviewedFailures)

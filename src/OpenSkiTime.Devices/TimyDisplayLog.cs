@@ -1,0 +1,133 @@
+using System.Globalization;
+using System.Text;
+using System.Threading.Channels;
+
+namespace OpenSkiTime.Devices;
+
+// The USB reader never opens a file or waits for the logger. If the disk cannot
+// keep up, discard diagnostics only. A capture has no dependency on this log.
+public sealed class TimyDisplayLog(string? directory = null, TimeProvider? clock = null,
+    long maximumBytes = 64 * 1024 * 1024, int partBytes = 1024 * 1024)
+{
+    private const long SizeLimit = 64 * 1024 * 1024;
+    internal static TimyDisplayLog Shared { get; } = new();
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly Channel<(DateTimeOffset At, TimeOnly Time, Guid Device)> _queue =
+        Channel.CreateBounded<(DateTimeOffset, TimeOnly, Guid)>(new BoundedChannelOptions(4096) { SingleReader = true });
+    private Task? _writer;
+    private readonly object _gate = new();
+
+    internal void Record(DateTimeOffset at, TimeOnly time, Guid device)
+    {
+        if (!_queue.Writer.TryWrite((at, time, device))) { return; }
+        if (_writer is null)
+        {
+            lock (_gate) { _writer ??= Task.Run(WriteAsync); }
+        }
+    }
+
+    internal Task CompleteAsync()
+    {
+        _queue.Writer.TryComplete();
+        return _writer ?? Task.CompletedTask;
+    }
+
+    private async Task WriteAsync()
+    {
+        FileStream? output = null;
+        var nextCleanup = DateTimeOffset.MinValue;
+        var retry = DateTimeOffset.MinValue;
+        try
+        {
+            await foreach (var (at, time, device) in _queue.Reader.ReadAllAsync())
+            {
+                var now = _clock.GetUtcNow();
+                if (now < retry || at < now.AddDays(-14)) { continue; }
+                try
+                {
+                    var folder = directory ?? DefaultDirectory();
+                    var line = Encoding.ASCII.GetBytes(FormattableString.Invariant($"{at.UtcDateTime:O} {device:N} {time:HH:mm:ss.f}\n"));
+                    if (output is null || output.Position + line.Length > partBytes || now >= nextCleanup)
+                    {
+                        output?.Dispose();
+                        output = null;
+                        Directory.CreateDirectory(folder);
+                        Trim(folder, now, maximumBytes - partBytes);
+                        var path = Path.Combine(folder, $"timy-{Guid.NewGuid():N}.log");
+                        output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                        nextCleanup = now.AddHours(1);
+                    }
+                    output.Write(line);
+                    output.Flush();
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    try { output?.Dispose(); } catch (IOException) { }
+                    output = null;
+                    retry = now.AddMinutes(1);
+                }
+            }
+        }
+        finally { output?.Dispose(); }
+    }
+
+    private static string DefaultDirectory()
+    {
+        var root = Environment.GetEnvironmentVariable("OPENSKITIME_LOCAL_DATA");
+        return Path.Combine(string.IsNullOrWhiteSpace(root)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenSkiTime") : root,
+            "diagnostics");
+    }
+
+    private static IEnumerable<FileInfo> Parts(string directory) =>
+        new DirectoryInfo(directory).EnumerateFiles("timy-*.log")
+            .Where(x => x.Name.Length == 41 && Guid.TryParseExact(x.Name.AsSpan(5, 32), "N", out _)
+                && (x.Attributes & FileAttributes.ReparsePoint) == 0);
+
+    public static void Prune(string directory, DateTimeOffset now)
+    {
+        try { Trim(directory, now, SizeLimit); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void Trim(string directory, DateTimeOffset now, long budget)
+    {
+        if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { throw new IOException("Linked diagnostics folder."); }
+        foreach (var file in Parts(directory).OrderByDescending(x => x.LastWriteTimeUtc))
+        {
+            if (file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-14) || (budget -= file.Length) < 0)
+            { file.Delete(); }
+        }
+    }
+
+    // Only re-emit complete, typed fields. A file dropped in the diagnostics
+    // directory cannot put arbitrary text or device identifiers in an export.
+    public static string Read(string directory, DateTimeOffset from, DateTimeOffset until, CancellationToken ct = default)
+    {
+        var result = new StringBuilder();
+        try
+        {
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { return ""; }
+            var budget = SizeLimit;
+            foreach (var file in Parts(directory).OrderByDescending(x => x.LastWriteTimeUtc))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (file.Length > 1024 * 1024 || (budget -= file.Length) < 0) { continue; }
+                using var input = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var reader = new StreamReader(input, Encoding.ASCII, detectEncodingFromByteOrderMarks: false);
+                while (reader.ReadLine() is { } line)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (line.Length != 72 || line.Split(' ') is not [var date, var code, var time]
+                        || !DateTime.TryParseExact(date, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc)
+                        || utc.Kind != DateTimeKind.Utc || utc < from || utc > until
+                        || !Guid.TryParseExact(code, "N", out var device)
+                        || !TimeOnly.TryParseExact(time, "HH:mm:ss.f", CultureInfo.InvariantCulture, DateTimeStyles.None, out var display)) { continue; }
+                    result.AppendLine(FormattableString.Invariant($"{utc:O} {device:N} {display:HH:mm:ss.f}"));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return result.ToString();
+    }
+}

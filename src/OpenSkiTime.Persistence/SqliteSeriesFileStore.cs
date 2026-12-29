@@ -158,7 +158,7 @@ public sealed class SqliteSeriesFileStore(ITimingDecoderFactory? decoders = null
         {
             if (await RequiresUpgradeAsync(fullPath, ct)) { throw new SeriesUpgradeRequiredException(); }
             var session = new SqliteSeriesFileSession(fullPath, decoders, _environment);
-            await session.ReadAsync(ct);
+            await session.InitializeAsync(ct);
             return session;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
@@ -531,6 +531,9 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
 
     private readonly OrderedGate _write = new(GateLevel.StoreWrite);
     private bool _disposed;
+    private Guid _openedSeries;
+    public async Task InitializeAsync(CancellationToken ct) => _openedSeries = (await ReadAsync(ct)).Id;
+
     public string FilePath { get; } = filePath;
 
     // Normal open establishes WAL and lets SQLite clean up the sidecars after closing the last writer.
@@ -704,10 +707,48 @@ internal sealed partial class SqliteSeriesFileSession(string filePath, ITimingDe
     public ValueTask DisposeAsync()
     {
         if (_captureLease is not null) { throw new SeriesFileException("Timing capture must drain before closing this series."); }
+        if (_disposed) { return ValueTask.CompletedTask; }
         _disposed = true;
         _observer?.Dispose();
         _write.Dispose();
-        return ValueTask.CompletedTask;
+        return new ValueTask(Task.Run(ReclaimSpaceAsync));
+    }
+
+    // Only the file the operator opened is eligible. A replacement, an old format or an
+    // unexpected schema must not be rewritten. Use the same exclusive lease as capture
+    // and a private connection, so another process cannot start capture during VACUUM.
+    private async Task ReclaimSpaceAsync()
+    {
+        const long minimum = 1024 * 1024;
+        try
+        {
+            if (new FileInfo(FilePath).Length < minimum) { return; }
+            using var lease = new FileStream(FilePath + ".capture.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            await using var db = new SqliteConnection(SqliteSeriesFileStore.ConnectionString(FilePath, SqliteOpenMode.ReadWrite));
+            await db.OpenAsync();
+            await using var command = db.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = "PRAGMA trusted_schema=OFF";
+            await command.ExecuteNonQueryAsync();
+            async Task<long> ReadPragma(string name)
+            {
+                command.CommandText = "PRAGMA " + name;
+                return (long)(await command.ExecuteScalarAsync())!;
+            }
+            var free = await ReadPragma("freelist_count");
+            var bytes = free * await ReadPragma("page_size");
+            if (bytes < minimum || (bytes < 4 * minimum && free * 10 <= await ReadPragma("page_count"))) { return; }
+            if (await SqliteSeriesFileStore.VerifyFormatAsync(FilePath, default) != SeriesMigrations.Current) { return; }
+            command.CommandText = "SELECT Id FROM Series";
+            if (await command.ExecuteScalarAsync() is not string id || !Guid.TryParse(id, out var actual) || actual != _openedSeries) { return; }
+            command.CommandText = "VACUUM";
+            await command.ExecuteNonQueryAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or SeriesFileException)
+        {
+            // Optional maintenance. SQLite rolls back a failed VACUUM (including disk full).
+            // Leave all free pages for reuse or a later close.
+        }
     }
 
     internal static void Assign(CompetitionRow row, CompetitionValues values)

@@ -23,6 +23,7 @@ internal sealed class DesktopSession(string directory) : IDisposable
             Directory.CreateDirectory(directory);
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) { return "The diagnostics folder is a link. Session tracking is unavailable."; }
             FailureReports.Prune(directory, now);
+            Devices.TimyDisplayLog.Prune(directory, now);
             foreach (var file in new DirectoryInfo(directory).EnumerateFiles("desktop-*.active"))
             {
                 if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name)[8..], "N", out _)) { continue; }
