@@ -121,8 +121,8 @@ const showAi = offersAiControl(release);
 const releaseContent = source => source.replace(/\{\{#ai\}\}([\s\S]*?)\{\{\/ai\}\}/g, showAi ? '$1' : '');
 if (showAi) {
   pages.push(
-    ['ai', '/ai/', 'en', 'AI control for alpine ski races · OpenSkiTime', 'Connect an AI assistant to OpenSkiTime on Windows. Check a start list, review a redraw and see who changed the race data.'],
-    ['fi-ai', '/fi/tekoaly/', 'fi', 'Tekoäly ajanottajan apuna · OpenSkiTime', 'Ota tekoäly käyttöön OpenSkiTimessa. Tarkista lähtölista, kokeile uusinta-arvonnan hylkäämistä ja seuraa kilpailun muutoshistoriaa.']
+    ['ai', '/ai/', 'en', 'AI control for alpine ski races · OpenSkiTime', 'OpenSkiTime runs offline without AI. See how an optional assistant can set up races, combine entry lists and help you check results.'],
+    ['fi-ai', '/fi/tekoaly/', 'fi', 'Tekoäly ajanottajan apuna · OpenSkiTime', 'OpenSkiTime hoitaa ajanoton ilman tekoälyä ja internetiä. Katso, miten avustaja voi helpottaa ilmoittautumisia, kilpailun valmistelua ja tulosten tarkistusta.']
   );
   faq.en.push(['Can I use an AI assistant during a race?', 'Yes. In Settings → AI control you can let a local client read the open race. Changes require separate access. While a racer is on course, only the operator in OpenSkiTime can leave Timing, stop capture or change runs. A cloud assistant needs internet access. You can run the race offline without AI.']);
   faq.fi.push(['Voinko käyttää tekoälyä kilpailun aikana?', 'Kyllä. Voit antaa samalla koneella toimivalle ohjelmalle lukuoikeuden kohdassa Settings → AI control. Muutoksiin tarvitaan erillinen lupa. Kun laskija on radalla, vain ajanottaja voi poistua ajanotosta, pysäyttää sen tai vaihtaa kierrosta OpenSkiTimessa. Pilvipalvelua käyttävä avustaja tarvitsee verkkoyhteyden. Kilpailun voi hoitaa ilman tekoälyä ja verkkoyhteyttä.']);
