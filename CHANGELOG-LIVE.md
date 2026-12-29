@@ -23,11 +23,11 @@ Live protocol: 2
 
 ### Changed
 
-- Shared PDFs have their own view: a **Documents** button beside the Run buttons (or **Entries** before the draw) shows the document list instead of the results, and a Run button returns to the race.
+- Shared PDFs have their own view: a **Documents** button beside the Run buttons (or **Entries** before the draw) shows the document list instead of the results, and a Run button returns to the race. ([#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
 
 ### Fixed
 
-- The race page shows its **Documents** again. A page that subscribed with Live API v2 never asked for the document list, so published PDFs stayed hidden although the server listed them.
+- The race page shows its **Documents** again. A page that subscribed with Live API v2 never asked for the document list, so published PDFs stayed hidden although the server listed them. ([#146](https://github.com/tnakeli/OpenSkiTime/issues/146), [#150](https://github.com/tnakeli/OpenSkiTime/issues/150))
 
 ## [0.12.0] - 2026-12-05
 
