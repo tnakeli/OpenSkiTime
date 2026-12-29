@@ -718,6 +718,79 @@ public partial class DesktopWorkflowTests
     }
 
     [AvaloniaFact]
+    public async Task AiControlApprovedPointsImportClearsTheHighlightOnTheVisibleCell()
+    {
+        var root = AuditFolder();
+        try
+        {
+            Directory.CreateDirectory(root);
+            var file = Path.Combine(root, "race.ost");
+            var date = new DateOnly(2026, 10, 3);
+            await using (var seed = new SeriesWorkspace(new SqliteSeriesFileStore()))
+            {
+                var series = await seed.CreateAsync(file, new("Test", "Test", "Test", date, date, "FIN", "2026/27"));
+                await seed.SaveDeskRowAsync(null, new("NORTH", "Example", 2004, "9999901", "FIN", "Test", Gender.Female),
+                    null, false, null, series.Revision);
+            }
+
+            var local = Path.Combine(root, "local");
+            var preferences = new UiPreferencesStore(local);
+            preferences.SaveAiControl(true, true);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            using var vm = new DesktopViewModels(workspace, new AuditFileDialogs { OpenPath = file }, uiPreferencesStore: preferences,
+                recentSeriesStore: new(local), backupPreferencesStore: new(local), fisStore: new(local));
+            vm.AuditTrail.LoadUiPreferences();
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+            var row = Assert.Single(vm.Competitors.VisibleCompetitors, x => !x.IsPlaceholder);
+            var window = new MainWindow { DataContext = vm, Width = 1500, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                var grid = window.FindControl<DataGrid>("CompetitorGrid")!;
+                var column = grid.Columns.Single(c => c.SortMemberPath == nameof(CompetitorGridRow.PointsText));
+                TextBlock PointsCell()
+                {
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    return Assert.IsType<TextBlock>(column.GetCellContent(row));
+                }
+                Assert.DoesNotContain("changed", PointsCell().Classes);
+                var path = Path.Combine(root, "points.tsv");
+                await File.WriteAllTextAsync(path, "Code\tPoints\n9999901\t42.80");
+                var preview = await ControlCall(local, "import.preview", new { path });
+                Assert.Null(preview.Error);
+                var id = Guid.NewGuid();
+                var apply = await ControlCall(local, "import.apply", new { path, basis = preview.Basis, request_id = id }, id);
+                Assert.Equal(ControlErrors.ApprovalRequired, apply.Error?.Code);
+                vm.Control.RefreshApproval();
+                Assert.Equal(id, vm.Control.Approval!.RequestId);
+                PressSettingsControl(window, window.FindControl<Button>("ApproveRequestButton")!);
+                await vm.Control.ApproveRequestCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(15));
+                Assert.Null((await ControlCall(local, "requests.wait", new { request_id = id }, id)).Error);
+                await vm.Edits.RefreshSavedDataAsync();
+
+                Assert.False(vm.Competitors.HasDeskChangeLog);
+                Assert.Equal(42.80m, (await workspace.ReadCompetitorDeskAsync()).FisPointsOf(row.Id!.Value)!.All);
+                Assert.Equal("42.80", PointsCell().Text);
+                Assert.DoesNotContain("changed", PointsCell().Classes);
+                row.PointsText = "51.35";
+                Assert.Contains("changed", PointsCell().Classes);
+                row.PointsText = "42.80";
+                Assert.DoesNotContain("changed", PointsCell().Classes);
+            }
+            finally
+            {
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                window.Closed += (_, _) => closed.TrySetResult();
+                window.Close();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [AvaloniaFact]
     public async Task AiControlRefreshPreservesSelectionDraftAndOriginalValuesUntilAConflictIsResolved()
     {
         var root = AuditFolder();

@@ -34,7 +34,7 @@ public sealed partial class CompetitorGridRow : ObservableObject
         if (Equals(_fisPoints, value)) { return; }
         _fisPoints = value;
         foreach (var name in new[] { nameof(FisPoints), nameof(FisDh), nameof(FisSg), nameof(FisSl), nameof(FisGs), nameof(FisAc),
-                     nameof(FisDhText), nameof(FisSgText), nameof(FisSlText), nameof(FisGsText), nameof(FisAcText), nameof(PointsText), nameof(IsPointsChanged) })
+                     nameof(FisDhText), nameof(FisSgText), nameof(FisSlText), nameof(FisGsText), nameof(FisAcText), nameof(PointsText) })
         { OnPropertyChanged(name); }
         NotifyDraftChanged();
     }
@@ -235,6 +235,7 @@ public sealed partial class CompetitorGridRow : ObservableObject
         OnPropertyChanged(nameof(IsClubChanged));
         OnPropertyChanged(nameof(IsCodeChanged));
         OnPropertyChanged(nameof(IsFisPointsChanged));
+        OnPropertyChanged(nameof(IsPointsChanged));
         OnPropertyChanged(nameof(IsDhChanged));
         OnPropertyChanged(nameof(IsSgChanged));
         OnPropertyChanged(nameof(IsSlChanged));

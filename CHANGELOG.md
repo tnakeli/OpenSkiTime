@@ -40,6 +40,7 @@ This version changes the `.ost` series format to version 6. A file opened in it 
 
 ### Fixed
 
+- In **Competitors**, the yellow **POINTS** highlight now clears when an approved import saves the points.
 - After midnight, the backup monitor, hand comparison and timing report match clocks that assigned the same impulse to neighbouring days. Ambiguous readings still need review.
 - Choosing another FIS season, timing device or report model keeps the clicked value even when an old choice is no longer available.
 - Online backups now wait for a brief database recovery lock before copying the series during capture.
