@@ -277,17 +277,17 @@
       </Border>
       <Border Grid.Column="1" Classes="card">
        <StackPanel Spacing="{DynamicResource FormGap}">
-        <Grid Classes="cardHeader"><TextBlock Text="Connect an AI assistant (MCP)" Classes="cardTitle"/></Grid>
-        <TextBlock Text="Allow read access, then send this to Codex or Claude Code." TextWrapping="Wrap"/>
+        <Grid Classes="cardHeader"><TextBlock Text="Connect Codex or Claude Code" Classes="cardTitle"/></Grid>
+        <TextBlock Text="Allow read access, then send this request. Both use the CLI by default." TextWrapping="Wrap"/>
         <Border Classes="subtleSurface" Padding="{DynamicResource ExampleInset}" MinHeight="{DynamicResource ControlHeight}">
          <SelectableTextBlock Name="AiSetupPrompt" VerticalAlignment="Center" TextWrapping="Wrap"
                               Text="Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai."/>
         </Border>
         <WrapPanel Classes="links">
-         <HyperlinkButton Name="AiSetupLink" Content="Setup guide and skills on GitHub" NavigateUri="https://github.com/tnakeli/openskitime-ai"/>
+         <HyperlinkButton Name="AiSetupLink" Content="Setup guide, skills and Claude Desktop (MCP) on GitHub" NavigateUri="https://github.com/tnakeli/openskitime-ai"/>
         </WrapPanel>
-        <Grid Classes="cardHeader"><TextBlock Text="Use the command line (CLI)" Classes="cardTitle"/></Grid>
-        <TextBlock Text="Allow read access, then run this in PowerShell from OpenSkiTime’s Cli folder." TextWrapping="Wrap"/>
+        <Grid Classes="cardHeader"><TextBlock Text="Check the connection in PowerShell" Classes="cardTitle"/></Grid>
+        <TextBlock Text="Run this from OpenSkiTime’s Cli folder with read access on." TextWrapping="Wrap"/>
         <Border Classes="subtleSurface" Padding="{DynamicResource ExampleInset}" MinHeight="{DynamicResource ControlHeight}">
          <SelectableTextBlock Name="AiCliExample" VerticalAlignment="Center" FontFamily="{DynamicResource TimeFontFamily}" Text=".\openskitime.exe doctor"/>
         </Border>

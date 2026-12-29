@@ -928,6 +928,10 @@ public partial class DesktopWorkflowTests
                 var details = settings.FindControl<Expander>("AiWindowDetails")!;
                 var link = settings.FindControl<HyperlinkButton>("AiSetupLink")!;
                 Assert.Equal(new Uri("https://github.com/tnakeli/openskitime-ai"), link.NavigateUri);
+                Assert.Equal("Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.",
+                    settings.FindControl<SelectableTextBlock>("AiSetupPrompt")!.Text);
+                Assert.Contains(settings.GetVisualDescendants().OfType<TextBlock>(),
+                    text => text.IsEffectivelyVisible && text.Text?.Contains("CLI by default", StringComparison.Ordinal) == true);
                 Assert.False(details.IsEffectivelyVisible);
                 Assert.False(names.IsChecked);
                 Assert.False(read.IsChecked);

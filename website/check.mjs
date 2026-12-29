@@ -54,7 +54,7 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
     }
     for (const fact of ['Use pseudonyms', 'Allow read access', 'Allow changes', 'Approve', 'Reject', 'Using more than one OpenSkiTime window?', 'ChangeLog',
       'Set up OpenSkiTime AI from github.com/tnakeli/openskitime-ai.', 'openskitime.mcpb', '/privacy/#ai-control',
-      'Codex', 'Claude Code', 'Claude Desktop', '/assets/14-ai-control.png']) {
+      'Codex', 'Claude Code', 'Claude Desktop', '(CLI)', 'MCP', '/assets/14-ai-control.png']) {
       assert(html.includes(fact), `Missing ${fact} in ${page}`);
     }
   }

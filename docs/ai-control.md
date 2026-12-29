@@ -2,7 +2,7 @@
 
 Open **Settings → AI control**. To hide names and clubs in replies, select **Use pseudonyms** before selecting **Allow read access**. The checkboxes show the current settings. Access is off by default. It applies to programs running as the same local user. A connected client can read personal race data, including audit history and local file names, and may send it to its provider. Check the client's privacy settings and your authority to share this data. Clear **Allow read access** in each open window when finished.
 
-For MCP, copy the setup request into Codex or Claude Code. The [OpenSkiTime AI setup guide and skills](https://github.com/tnakeli/openskitime-ai) also cover Claude Desktop. For the CLI, run `.\openskitime.exe doctor` from the installed `Cli` folder in PowerShell.
+Copy the setup request into Codex or Claude Code. Both use the local CLI by default and install seven skills. Ask explicitly for MCP if you want to register a server. Claude Desktop uses the MCP extension. See the [OpenSkiTime AI setup guide and skills](https://github.com/tnakeli/openskitime-ai). For the CLI, run `.\openskitime.exe doctor` from the installed `Cli` folder in PowerShell.
 
 **Allow changes** is a separate choice. Turning it off keeps read access and cancels pending requests. Irreversible actions ask for approval in the application by default. **Skip optional approvals** lets local clients perform those actions without asking. Timing report certification always requires your decision. Returning to read only or turning off access restores the default approval policy.
 
