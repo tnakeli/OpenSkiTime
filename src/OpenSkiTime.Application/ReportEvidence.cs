@@ -112,10 +112,29 @@ public static class ReportEvidence
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(proposals);
-        return saved.Stamp.SourceReference == "manual" || saved.Stamp.SourceReference.StartsWith("image:", StringComparison.Ordinal)
-            || proposals.Any(x => x.Run == saved.Run && x.Bib == saved.Bib && x.Channel == saved.Channel && x.Role == saved.Role
+        return !IsCaptured(saved) || proposals.Any(x => x.Run == saved.Run && x.Bib == saved.Bib && x.Channel == saved.Channel && x.Role == saved.Role
                 && x.Stamp.SourceReference == saved.Stamp.SourceReference && x.Stamp.Ticks == saved.Stamp.Ticks
                 && x.Stamp.Precision == saved.Stamp.Precision);
+    }
+
+    private static bool IsCaptured(TimingReportAssociation saved) => saved.Stamp.SourceReference != "manual"
+        && !saved.Stamp.SourceReference.StartsWith("image:", StringComparison.Ordinal);
+
+    public static bool HasStaleCapture(TimingReportDraft draft, IReadOnlyList<RunReportData> runs,
+        IReadOnlyList<AuxiliaryTimingData> clocks, ITimingDecoderFactory decoders)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(runs);
+        foreach (var group in draft.Associations.Where(IsCaptured).GroupBy(x => x.Run))
+        {
+            var data = runs.FirstOrDefault(x => x.List.Plan.RunNumber == group.Key);
+            if (data is null) { return true; }
+            var auxiliary = clocks.SingleOrDefault(x => x.ListId == data.List.Id)?
+                .ForRun(TimingReplay.HasTrainingInput(data.Source)).Decode(decoders) ?? [];
+            var proposals = UniquePassages(group.Key, data.Timing, auxiliary).ToArray();
+            if (group.Any(x => !IsCurrent(x, proposals))) { return true; }
+        }
+        return false;
     }
 
     public static TimingReportDraft Refresh(TimingReportDraft draft, IReadOnlyList<RunReportData> runs,

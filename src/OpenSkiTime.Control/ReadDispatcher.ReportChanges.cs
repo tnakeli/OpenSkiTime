@@ -53,6 +53,7 @@ public sealed partial class ReadDispatcher
             var updated = ReportEvidence.Refresh(refreshed, runs, race.SupportingClocks, decoders);
             return Save(_ => updated);
         }
+        stale |= saved is not null && ReportEvidence.HasStaleCapture(saved.Values, runs, race.SupportingClocks, decoders);
         if (saved is null || stale && (!reading.IsLive || command.Name is not ("report.time" or "report.edit" or "report.replacement" or "report.apply")))
         { throw new ControlException(ControlErrors.Blocked, "Use report.refresh to update the draft and check the new times and equipment."); }
         var draft = saved.Values;
