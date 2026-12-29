@@ -7,6 +7,7 @@ namespace OpenSkiTime.Tests;
 
 // Measures how long a durable capture acknowledgement takes with and without online backups running. The numbers are
 // reported, not bounded: an online backup reads the same disk, so some cost is expected and the operator reviews it.
+[Collection<IsolatedDatabaseTests>]
 public sealed class SeriesBackupLatencyTests(ITestOutputHelper output) : IDisposable
 {
     private readonly BackupFolder _folder = new();

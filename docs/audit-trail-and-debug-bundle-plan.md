@@ -1,6 +1,6 @@
 # Audit trail implementation plan
 
-Accepted scope: advanced-mode inspection and local support bundles using existing history and logs. Updated 2026-11-10. **No additional logging**: no new sinks, instrumentation, verbose mode, retention changes or diagnostic project. Operational behavior and limits are documented in [Audit trail and support bundles](audit-trail.md).
+Updated 2026-12-29 for #288. Advanced mode exposes history and technical diagnostics. Bounded failure reports and per-process session markers are always enabled. A recovery notice opens the local bundle preview without advanced mode or a series. Operational behavior and limits are documented in [Audit trail and support bundles](audit-trail.md).
 
 ## Tasks
 
@@ -27,6 +27,7 @@ Accepted scope: advanced-mode inspection and local support bundles using existin
 | Series, competitions, registration, participation, category and saved FIS points tables | Current state and saved point-list context. | No complete before/after edit history. |
 | `PdfFactory` | Current profile and latest generation receipt per report, source version and hash. | Upserted receipts do not preserve older generations or failures. |
 | Existing worker logs | Publisher/radio lifecycle, safe technical protocol events and locally available text. | Rotation/retention can remove older evidence. Opt-in FIS wire trace may include personal race data. |
+| Failure reports | Local, bounded exception details, context and interrupted sessions. | Review the displayed reports before export. Arbitrary messages and original event payloads are omitted. |
 | Desktop trace | Avalonia/PDF trace output while attached to a trace listener. | No general persistent desktop log file exists; it cannot be recovered retrospectively. |
 
 ## Required boundaries

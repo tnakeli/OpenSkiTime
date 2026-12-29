@@ -138,6 +138,7 @@ public partial class DesktopWorkflowTests
             vm.AuditTrail.SelectedAuditTab = 3; await vm.AuditTrail.RefreshAuditCommand.ExecuteAsync(null);
             Assert.Contains(vm.AuditTrail.AuditRecords, r => r.Reference.Source == "Series");
             vm.AuditTrail.ReviewDebugBundleCommand.Execute(null);
+            await vm.AuditTrail.PreviewReady;
             await workspace.CreateAsync(other, new("Other", "Test", "Test", new(2026, 10, 3), new(2026, 10, 3), "FIN", "2026/27"));
             dialogs.OpenPath = other; await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
             Assert.Empty(vm.AuditTrail.AuditRecords); Assert.Empty(vm.AuditTrail.AuditLinks);
@@ -259,6 +260,7 @@ public partial class DesktopWorkflowTests
                 recentSeriesStore: new(root), uiPreferencesStore: new(root),
                 debugBundleExporter: new(new SqliteAuditTrailReader(), Path.Combine(root, "missing")));
             vm.AuditTrail.ReviewDebugBundleCommand.Execute(null);
+            await vm.AuditTrail.PreviewReady;
             vm.TimingSettings.TimingStartRole.AlgeUsername = "PRIVATE-ACCOUNT";
             vm.TimingSettings.TimingStartRole.ReplayPath = "C:\\PRIVATE-PATH";
             vm.TimingSettings.TimingStartRole.Firmware = "PRIVATE-FIRMWARE";
@@ -310,6 +312,7 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), recentSeriesStore: new(root), uiPreferencesStore: new(root));
             vm.AuditTrail.ReviewDebugBundleCommand.Execute(null);
+            await vm.AuditTrail.PreviewReady;
             var owner = new Window(); owner.Show();
             var dialog = new DebugBundleDialog { DataContext = vm.AuditTrail };
             var closed = dialog.ShowDialog(owner);
@@ -383,7 +386,9 @@ public partial class DesktopWorkflowTests
                 recentSeriesStore: new(root), uiPreferencesStore: new(root), timeProvider: new AdvancingBundleClock(),
                 debugBundleExporter: new(new SqliteAuditTrailReader(), Path.Combine(root, "missing")));
             vm.AuditTrail.ReviewDebugBundleCommand.Execute(null);
+            await vm.AuditTrail.PreviewReady;
             vm.AuditTrail.DebugLogWindow = vm.AuditTrail.DebugLogWindows.Single(w => w.Hours == 744);
+            await vm.AuditTrail.PreviewReady;
             await vm.AuditTrail.SaveDebugBundleCommand.ExecuteAsync(null);
             Assert.True(File.Exists(destination), vm.AuditTrail.DebugBundleStatus);
             using var zip = ZipFile.OpenRead(destination);
@@ -417,7 +422,9 @@ public partial class DesktopWorkflowTests
             using var vm = new DesktopViewModels(workspace, mainPicker, recentSeriesStore: new(root), uiPreferencesStore: new(root),
                 timeProvider: new AdvancingBundleClock(), debugBundleExporter: new(new SqliteAuditTrailReader(), Path.Combine(root, "missing")));
             vm.AuditTrail.ReviewDebugBundleCommand.Execute(null);
+            await vm.AuditTrail.PreviewReady;
             vm.AuditTrail.DebugLogWindow = vm.AuditTrail.DebugLogWindows.Single(w => w.Hours == hours);
+            await vm.AuditTrail.PreviewReady;
             vm.AuditTrail.IncludeDebugDescription = true;
             vm.AuditTrail.DebugIssueDescription = string.Join('\n', Enumerable.Repeat("Synthetic issue description line", 100));
             var owner = new Window(); owner.Show();
@@ -458,6 +465,7 @@ public partial class DesktopWorkflowTests
             await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
             using var vm = new DesktopViewModels(workspace, new AuditFileDialogs(), recentSeriesStore: new(root), uiPreferencesStore: new(root));
             vm.AuditTrail.ReviewDebugBundleCommand.Execute(null);
+            await vm.AuditTrail.PreviewReady;
             var owner = new Window(); owner.Show();
             var dialog = new DebugBundleDialog(picker) { DataContext = vm.AuditTrail };
             var closed = dialog.ShowDialog(owner);

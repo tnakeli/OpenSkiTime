@@ -191,7 +191,7 @@ public sealed partial class PdfFactoryViewModel
     private void OpenCustomPdf(string file, CustomPdfRow row)
     {
         if (!workspace.IsOpen || workspace.FilePath != file) { return; }
-        _ = OpenCustomPdfAsync(file, row);
+        _ = DesktopFailures.ObserveAsync(OpenCustomPdfAsync(file, row));
     }
     private async Task OpenCustomPdfAsync(string file, CustomPdfRow row)
     {

@@ -203,7 +203,7 @@ Adding a late competitor in Run 1 updates the standalone roster and start order 
 
 An earlier-run correction during a later run triggers a full FIS replay of all runs. This restores subsequent cumulative differences/ranks even when their individual run times have not changed. The TCP E2E exercises a first-run correction that changes the second-run overall leader, verifying the final individual run time, total difference and rank on the wire.
 
-Install .NET 10 SDK (or compatible .NET 10 + ASP.NET Core runtimes for a framework-dependent desktop distribution). Desktop build/publish copies worker/server artifacts and local web assets under `LiveTiming/Worker` and `LiveTiming/Server`.
+Install .NET 10 SDK (or compatible .NET 10 + ASP.NET Core runtimes for a framework-dependent desktop distribution). Development builds copy worker and server artifacts under `LiveTiming/Worker` and `LiveTiming/Server`. The self-contained Windows installer and portable ZIP ship the worker, radio worker and local server once under `LiveTiming/ControlPanel/LiveTiming/`, where the panel starts them.
 
 ```powershell
 dotnet build OpenSkiTime.slnx

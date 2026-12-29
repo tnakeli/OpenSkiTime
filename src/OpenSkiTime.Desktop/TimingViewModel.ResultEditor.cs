@@ -119,10 +119,10 @@ public sealed partial class TimingViewModel
         OnPropertyChanged(nameof(IsStatusTab)); OnPropertyChanged(nameof(IsTimeEntryTab)); OnPropertyChanged(nameof(IsEetTab));
         // Back on the EET tab, the table of the same competitor, position and source keeps what the operator typed.
         if (value == 2 && (_eetLoaded is not { } loaded || loaded != (TimingClassificationTarget?.Bib ?? -1, EetChannel, EetSource)))
-        { _ = LoadEetAsync(); }
+        { _ = DesktopFailures.ObserveAsync(LoadEetAsync()); }
     }
-    partial void OnEetPositionChanged(string value) => _ = LoadEetAsync();
-    partial void OnEetSourceChanged(string value) => _ = LoadEetAsync();
+    partial void OnEetPositionChanged(string value) => _ = DesktopFailures.ObserveAsync(LoadEetAsync());
+    partial void OnEetSourceChanged(string value) => _ = DesktopFailures.ObserveAsync(LoadEetAsync());
     partial void OnEetBackupTextChanged(string value) => RecalculateEet();
     partial void OnEetReplacementReasonChanged(string value) => RecalculateEet();
     partial void OnEetMessageChanged(string value) => OnPropertyChanged(nameof(HasEetMessage));
@@ -136,7 +136,7 @@ public sealed partial class TimingViewModel
         OnPropertyChanged(nameof(TimeEntryFinish));
         OnPropertyChanged(nameof(TimeEntryPreview));
         if (ShowTimingClassificationEditor && TimingResultTab == 2 && TimingClassificationTarget?.Bib != _eetLoaded?.Bib)
-        { _ = LoadEetAsync(); }
+        { _ = DesktopFailures.ObserveAsync(LoadEetAsync()); }
         // The same competitor's other time may have changed: the kept table recalculates its net time.
         else if (_eetLoaded?.Bib == TimingClassificationTarget?.Bib) { RecalculateEet(); }
     }

@@ -38,9 +38,10 @@ function Publish-Project([string] $Project, [string] $Destination) {
 if ($Stage -ne 'Assemble') {
     Publish-Project 'OpenSkiTime.Desktop' $app
     Publish-Project 'OpenSkiTime.LiveTiming.ControlPanel' (Join-Path $app 'LiveTiming/ControlPanel')
-    Publish-Project 'OpenSkiTime.LiveTiming.Worker' (Join-Path $app 'LiveTiming/Worker')
-    Publish-Project 'OpenSkiTime.LiveTiming.RadioWorker' (Join-Path $app 'LiveTiming/RadioWorker')
-    Publish-Project 'OpenSkiTime.LiveTiming.Server' (Join-Path $app 'LiveTiming/Server')
+    # Only the panel starts these processes. Publish once, where LiveControlSession resolves them.
+    Publish-Project 'OpenSkiTime.LiveTiming.Worker' (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Worker')
+    Publish-Project 'OpenSkiTime.LiveTiming.RadioWorker' (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/RadioWorker')
+    Publish-Project 'OpenSkiTime.LiveTiming.Server' (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Server')
     # Clients can keep the MCP server running across an update. Only this one file may be in use.
     & $Dotnet publish (Join-Path $repository 'src/OpenSkiTime.Cli/OpenSkiTime.Cli.csproj') -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:PublishTrimmed=true -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -53,28 +54,21 @@ if ($Stage -ne 'Assemble') {
 }
 foreach ($relative in @('OpenSkiTime.Desktop.exe','TimyUsbHost.exe','models/ch_PP-OCRv4_rec_infer.onnx','OpenCvSharpExtern.dll','onnxruntime.dll',
     'Cli/openskitime.exe','alge/TimyUSB_Driver_Setup_2.80.0.exe','alge/AlgeTimyUsb.dll',
-    'LiveTiming/ControlPanel/OpenSkiTime.LiveTiming.ControlPanel.exe','LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe',
-    'LiveTiming/RadioWorker/OpenSkiTime.LiveTiming.RadioWorker.exe','LiveTiming/Server/wwwroot/live-radio.js',
-    'LiveTiming/Server/OpenSkiTime.LiveTiming.Server.exe','LiveTiming/Server/wwwroot/live.js')) {
+    'LiveTiming/ControlPanel/OpenSkiTime.LiveTiming.ControlPanel.exe','LiveTiming/ControlPanel/LiveTiming/Worker/OpenSkiTime.LiveTiming.Worker.exe',
+    'LiveTiming/ControlPanel/LiveTiming/RadioWorker/OpenSkiTime.LiveTiming.RadioWorker.exe','LiveTiming/ControlPanel/LiveTiming/Server/wwwroot/live-radio.js',
+    'LiveTiming/ControlPanel/LiveTiming/Server/OpenSkiTime.LiveTiming.Server.exe','LiveTiming/ControlPanel/LiveTiming/Server/wwwroot/live.js')) {
     if (!(Test-Path -LiteralPath (Join-Path $app $relative))) { throw "Missing package component: $relative" }
 }
 if (@(Get-ChildItem -LiteralPath (Join-Path $app 'Cli') -Force).Count -ne 1) { throw 'The CLI must be a single executable.' }
-foreach ($directory in @($app,(Join-Path $app 'LiveTiming/ControlPanel'),(Join-Path $app 'LiveTiming/Worker'),(Join-Path $app 'LiveTiming/RadioWorker'),(Join-Path $app 'LiveTiming/Server'))) {
+foreach ($directory in @($app,(Join-Path $app 'LiveTiming/ControlPanel'),(Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Worker'),(Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/RadioWorker'),(Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Server'))) {
     if (!(Test-Path -LiteralPath (Join-Path $directory 'coreclr.dll'))) { throw "Missing self-contained runtime in $directory" }
-}
-if ($Stage -ne 'Assemble' -and !(Test-Path -LiteralPath (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Worker'))) {
-    # The control panel resolves its children relative to its own installation directory.
-    New-Item -ItemType Directory -Path (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming') -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $app 'LiveTiming/Worker') -Destination (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Worker') -Recurse
-    Copy-Item -LiteralPath (Join-Path $app 'LiveTiming/Server') -Destination (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/Server') -Recurse
-    Copy-Item -LiteralPath (Join-Path $app 'LiveTiming/RadioWorker') -Destination (Join-Path $app 'LiveTiming/ControlPanel/LiveTiming/RadioWorker') -Recurse
 }
 if ($Stage -eq 'Publish') {
     Write-Host "Unsigned Windows application published in $app"
     return
 }
 $portable = Join-Path $output "OpenSkiTime-$Version-win-x64.zip"
-Compress-Archive -Path (Join-Path $app '*') -DestinationPath $portable
+[IO.Compression.ZipFile]::CreateFromDirectory($app, $portable, [IO.Compression.CompressionLevel]::Optimal, $false)
 if (!$SkipInstaller) {
     $definitions = @("/DAppVersion=$Version", "/DAppNumericVersion=$assemblyVersion", "/DSourceDir=$app", "/DOutputDir=$output")
     if ($SignTool) {

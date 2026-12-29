@@ -238,7 +238,7 @@ public sealed partial class TimingReportViewModel
                     username => new AlgeAccountEditor(username) { Password = password, RememberPassword = remember }.TakePassword(), Views.TimingSettings.TimyName);
                 TimingDeviceRead read;
                 try { read = new TimingDeviceRead(source, role, options, Views.Window.Clock); }
-                catch { _ = source.DisposeAsync().AsTask(); throw; }
+                catch { _ = DesktopFailures.ObserveAsync(source.DisposeAsync().AsTask()); throw; }
                 ReportDeviceRead = read; _reportDeviceConnection = connection;
                 read.Start(); started = true;
                 ReportDeviceStatus = $"Reading {connection.SourceLabel} · {(TimyUsbIdentity.IsSerial(connection.UsbId) ? Views.TimingSettings.TimyName(connection.UsbId) : connection.Summary)} in this dialog only. Press Stop when the device has sent its timestamps.";

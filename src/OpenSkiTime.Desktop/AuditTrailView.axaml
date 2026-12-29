@@ -38,7 +38,7 @@
     <local:ChipTextColumn Header="Provenance" Binding="{Binding Provenance}" Width="Auto"/>
    </DataGrid.Columns>
   </DataGrid>
-  <DataGrid Grid.Row="2" Name="AuditLogGrid" ItemsSource="{Binding AuditLogEvents}" Classes="raceGrid" AutoGenerateColumns="False" IsReadOnly="True" IsVisible="{Binding IsAuditDiagnostics}">
+  <DataGrid Grid.Row="2" Name="AuditLogGrid" ItemsSource="{Binding AuditLogEvents}" SelectedItem="{Binding SelectedDiagnostic}" Classes="raceGrid" AutoGenerateColumns="False" IsReadOnly="True" IsVisible="{Binding IsAuditDiagnostics}">
    <DataGrid.Columns>
     <DataGridTextColumn Header="Recorded at" Binding="{Binding At}" Width="Auto"/>
     <local:ChipTextColumn Header="Component" Binding="{Binding Component}" Width="Auto"/>
@@ -58,7 +58,7 @@
     </Grid>
     <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*" RowSpacing="{DynamicResource FormGap}">
      <Grid Grid.Row="0" IsVisible="{Binding IsAuditDiagnostics}" ColumnDefinitions="*,Auto" ColumnSpacing="{DynamicResource FormGap}">
-      <ComboBox ItemsSource="{Binding LocalAuditLogs}" SelectedItem="{Binding SelectedLocalAuditLog}"/>
+      <ComboBox Name="SelectedLocalAuditLogPicker" ItemsSource="{Binding LocalAuditLogs}" SelectedItem="{Binding SelectedLocalAuditLog}"/>
       <Button Grid.Column="1" Content="View original local log" Command="{Binding ShowLocalAuditLogCommand}" Classes="secondaryAction"/>
      </Grid>
      <ItemsControl Grid.Row="1" ItemsSource="{Binding AuditLinks}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

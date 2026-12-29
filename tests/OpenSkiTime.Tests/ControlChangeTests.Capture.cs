@@ -9,6 +9,7 @@ using Xunit;
 
 namespace OpenSkiTime.Tests;
 
+[Collection("Default Timy USB hub")]
 public sealed partial class ControlChangeTests
 {
     [Fact]

@@ -677,8 +677,14 @@ public sealed class SeriesBackupServiceTests : IDisposable
     {
         var path = _folder.PathFor("race.ost");
         await SeedAsync(path);
-        var unobserved = new List<Exception>();
-        void Collect(object? sender, UnobservedTaskExceptionEventArgs e) { lock (unobserved) { unobserved.AddRange(e.Exception.InnerExceptions); } }
+        var injected = new IOException("synthetic failure after cancellation");
+        var unobserved = 0;
+        // Finalization is process-wide. Other scenarios can also have faulted tasks.
+        void Collect(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.Flatten().InnerExceptions.Any(ex => ReferenceEquals(ex.GetBaseException(), injected)))
+            { Interlocked.Increment(ref unobserved); }
+        }
         TaskScheduler.UnobservedTaskException += Collect;
         try
         {
@@ -690,7 +696,7 @@ public sealed class SeriesBackupServiceTests : IDisposable
             {
                 entered.TrySetResult();
                 await release.Task.WaitAsync(Limit, CancellationToken.None);
-                throw new IOException("synthetic failure after cancellation");
+                throw injected;
             };
             using var cts = new CancellationTokenSource();
             var request = service.RequestBackupAsync(cts.Token);
@@ -700,7 +706,7 @@ public sealed class SeriesBackupServiceTests : IDisposable
             release.SetResult();
             await Within(service.DisposeAsync().AsTask());
             for (var i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
-            lock (unobserved) { Assert.Empty(unobserved); }
+            Assert.Equal(0, Volatile.Read(ref unobserved));
         }
         finally { TaskScheduler.UnobservedTaskException -= Collect; }
     }

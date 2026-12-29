@@ -52,7 +52,7 @@ public sealed partial class ClientControl
                 job.Start();
                 return _clientReportRead = job;
             }
-            catch { _ = source.DisposeAsync().AsTask(); throw; }
+            catch { _ = DesktopFailures.ObserveAsync(source.DisposeAsync().AsTask()); throw; }
         }, DispatcherPriority.Normal, ct);
         try
         {

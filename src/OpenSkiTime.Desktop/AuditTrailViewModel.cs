@@ -37,11 +37,15 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     private AuditCursor? _auditCursor;
     private AuditCursor? _auditNext;
     private int _auditGeneration;
+    private int _diagnosticRequest;
     private int _auditDetailGeneration;
     private AuditQuery? _auditPageQuery;
     private string? _auditFile;
     internal bool IsLoadingUiPreferences { get; private set; }
     [ObservableProperty] private bool _advancedMode;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasFailureNotice))] private string _failureNotice = "";
+    public bool HasFailureNotice => FailureNotice.Length != 0;
+    [RelayCommand] private void DismissFailure() => FailureNotice = "";
     [ObservableProperty] private int _selectedAuditTab;
     [ObservableProperty] private bool _isAuditBusy;
     [ObservableProperty] private string _auditStatus = "Refresh to inspect saved history.";
@@ -61,10 +65,22 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     [ObservableProperty] private bool _includeDebugSeries;
     [ObservableProperty] private string _debugIssueDescription = "";
     [ObservableProperty] private bool _includeDebugDescription;
-    [ObservableProperty] private bool _isDebugBundleBusy;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSaveBundle))] private bool _isDebugBundleBusy;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSaveBundle))] private bool _readingDiagnostics;
+    public bool CanSaveBundle => !IsDebugBundleBusy && !ReadingDiagnostics;
+    private int _previewGeneration;
+    internal Task PreviewReady { get; private set; } = Task.CompletedTask;
     [ObservableProperty] private string _debugBundleStatus = "";
     [ObservableProperty] private string? _savedDebugBundlePath;
     [ObservableProperty] private SupportLogFile? _selectedLocalAuditLog;
+    [ObservableProperty] private SupportLogEvent? _selectedDiagnostic;
+    [ObservableProperty] private bool _includeFailures;
+    private DateTimeOffset _reviewedUntil;
+    [ObservableProperty] private IReadOnlyList<SupportLogEvent> _reviewedFailures = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FailurePreview))] private SupportLogEvent? _reviewedFailure;
+    private DebugBundleExporter Exporter => _bundleExporter ??= debugBundleExporter ?? new(_auditReader);
+    public bool HasFailureReports => ReviewedFailures.Count != 0;
+    public string FailurePreview => ReviewedFailure?.Details ?? "";
     [ObservableProperty] private DebugLogWindow _debugLogWindow = new(24, "Last 24 hours");
     private string? _reviewedBundleFile;
     private Guid? _reviewedBundleId;
@@ -84,10 +100,11 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     public bool CanAuditPrevious => _auditBack.Count > 0 && !IsAuditBusy;
     public bool CanIncludeDebugSeries => workspace.IsOpen && workspace.Timing?.IsActive != true && workspace.Auxiliary?.IsActive != true;
     public string DebugBundlePreview => "environment.json, configuration-summary.json (source types and channels only), diagnostics/worker-events.json, manifest.json, README.txt" +
+        (IncludeFailures && HasFailureReports ? $", {ReviewedFailures.Count} failure report(s) with stacks" : "") +
         (_reviewedBundleFile is null ? "" : ", series-summary.json (counts only)") +
         (IncludeDebugSeries ? ", series/event-series.ost (complete saved history, raw input and personal race data; share privately)" : "") +
         (IncludeDebugDescription ? ", attachments/issue-description.txt (your text)" : "") +
-        ". Log window: " + DebugLogWindow.Label + ". Unknown log text, wire payloads, credentials and downloaded FIS caches are excluded. ZIP is not encrypted.";
+        ". Log window: " + DebugLogWindow?.Label + ". Unknown log text, wire payloads, credentials and downloaded FIS caches are excluded. ZIP is not encrypted.";
 
     public void LoadUiPreferences()
     {
@@ -134,7 +151,42 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     partial void OnIsAuditBusyChanged(bool value) => NotifyAuditPaging();
     partial void OnIncludeDebugSeriesChanged(bool value) => OnPropertyChanged(nameof(DebugBundlePreview));
     partial void OnIncludeDebugDescriptionChanged(bool value) => OnPropertyChanged(nameof(DebugBundlePreview));
-    partial void OnDebugLogWindowChanged(DebugLogWindow value) => OnPropertyChanged(nameof(DebugBundlePreview));
+    partial void OnIncludeFailuresChanged(bool value) => OnPropertyChanged(nameof(DebugBundlePreview));
+    partial void OnSelectedDiagnosticChanged(SupportLogEvent? value)
+    {
+        _diagnosticRequest++;
+        if (value is not null) { AuditEnvironment = value.Details ?? $"{value.At:O} · {value.Component} · {value.Event}"; }
+    }
+    partial void OnDebugLogWindowChanged(DebugLogWindow value)
+    {
+        if (IsDebugBundleReviewOpen && value is not null) { PreviewFailures(); }
+        OnPropertyChanged(nameof(DebugBundlePreview));
+    }
+    private void PreviewFailures()
+    {
+        PreviewReady = LoadPreviewAsync(++_previewGeneration);
+        _ = DesktopFailures.ObserveAsync(PreviewReady);
+    }
+    private async Task LoadPreviewAsync(int generation)
+    {
+        ReadingDiagnostics = true;
+        ReviewedFailures = [];
+        OnPropertyChanged(nameof(HasFailureReports));
+        try
+        {
+            var until = Views.Window.Clock.GetUtcNow();
+            var from = until.AddHours(-DebugLogWindow.Hours);
+            var directory = Exporter.DiagnosticsDirectory;
+            var reports = await Task.Run(() => SupportDiagnostics.ReadFailures(directory, from, until));
+            if (generation != _previewGeneration) { return; }
+            _reviewedUntil = until;
+            ReviewedFailures = reports;
+            ReviewedFailure = reports.Count == 0 ? null : reports[0];
+            OnPropertyChanged(nameof(HasFailureReports));
+            OnPropertyChanged(nameof(DebugBundlePreview));
+        }
+        finally { if (generation == _previewGeneration) { ReadingDiagnostics = false; } }
+    }
     partial void OnSavedDebugBundlePathChanged(string? value) => OnPropertyChanged(nameof(HasSavedDebugBundle));
     partial void OnSelectedAuditRecordChanged(AuditRecord? value)
     {
@@ -205,8 +257,14 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
             {
                 var now = Views.Window.Clock.GetUtcNow();
                 var logs = await Task.Run(() => SupportDiagnostics.ReadAsync(SupportDiagnostics.WorkerLogDirectory, query.From ?? now.AddHours(-24), query.Until ?? now, cancel.Token));
+                var directory = Exporter.DiagnosticsDirectory;
+                var failures = await Task.Run(() => SupportDiagnostics.ReadFailures(directory, query.From ?? now.AddHours(-24), query.Until ?? now), cancel.Token);
                 if (generation != _auditGeneration || workspace.FilePath != file) { return; }
-                AuditLogEvents.Clear(); foreach (var item in logs.Events.Where(e => (e.Event + " " + e.Component).Contains(query.Search, StringComparison.OrdinalIgnoreCase))) { AuditLogEvents.Add(item); }
+                _diagnosticRequest++;
+                SelectedDiagnostic = null;
+                AuditLogEvents.Clear();
+                foreach (var item in failures.Concat(logs.Events).OrderByDescending(x => x.At)
+                    .Where(e => (e.Event + " " + e.Component).Contains(query.Search, StringComparison.OrdinalIgnoreCase))) { AuditLogEvents.Add(item); }
                 AuditEnvironment = SupportDiagnostics.EnvironmentJson() + "\nSession-only state:\n" + JsonSerializer.Serialize(new
                 {
                     PrimaryCaptureActive = workspace.Timing?.IsActive ?? false,
@@ -216,7 +274,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
                 }, s_auditJson);
                 LocalAuditLogs.Clear();
                 foreach (var log in SupportDiagnostics.ListLocalFiles(SupportDiagnostics.WorkerLogDirectory)) { LocalAuditLogs.Add(log); }
-                AuditStatus = $"{logs.Events.Count} safe events from {logs.FilesRead} files; {logs.OmittedLines} lines omitted. " + string.Join(" ", logs.Notices);
+                AuditStatus = $"{failures.Count} failure reports, {logs.Events.Count} safe events from {logs.FilesRead} files, {logs.OmittedLines} lines omitted. " + string.Join(" ", logs.Notices);
             }
             else if (file is null) { AuditRecords.Clear(); AuditStatus = "Open an event series to inspect saved history. Diagnostics and debug bundles work without a series."; }
             else
@@ -273,6 +331,8 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     [RelayCommand] private void ReviewDebugBundle()
     {
         _reviewedBundleFile = workspace.FilePath; _reviewedBundleId = Views.Series.CurrentSeries?.Id; IncludeDebugSeries = false; IncludeDebugDescription = false;
+        IncludeFailures = true;
+        PreviewFailures();
         DebugBundleStatus = ""; SavedDebugBundlePath = null; IsDebugBundleReviewOpen = true;
         OnPropertyChanged(nameof(CanIncludeDebugSeries)); OnPropertyChanged(nameof(DebugBundlePreview));
     }
@@ -281,14 +341,16 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     [RelayCommand] private async Task ShowLocalAuditLogAsync()
     {
         if (SelectedLocalAuditLog is not { } file) { return; }
+        SelectedDiagnostic = null;
+        var request = ++_diagnosticRequest;
         var generation = _auditGeneration;
         try
         {
             var content = await Task.Run(() => SupportDiagnostics.ReadLocalFileAsync(SupportDiagnostics.WorkerLogDirectory, file));
-            if (generation == _auditGeneration && IsAuditDiagnostics) { AuditEnvironment = content; }
+            if (generation == _auditGeneration && request == _diagnosticRequest && IsAuditDiagnostics) { AuditEnvironment = content; }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { if (generation == _auditGeneration) { AuditEnvironment = "Original log unavailable. Refresh the log list and try again."; } }
+        { if (generation == _auditGeneration && request == _diagnosticRequest) { AuditEnvironment = "Original log unavailable. Refresh the log list and try again."; } }
     }
     [RelayCommand] private void OpenDebugBundleFolder()
     {
@@ -299,15 +361,16 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
     }
     [RelayCommand] private async Task SaveDebugBundleAsync(string? chosenPath)
     {
-        if (IsDebugBundleBusy) { return; }
+        if (!CanSaveBundle) { return; }
         if (!IsDebugBundleReviewOpen) { DebugBundleStatus = "Open the bundle preview before saving."; return; }
         if (_reviewedBundleFile != workspace.FilePath) { DebugBundleStatus = "The event series changed. Reopen the bundle preview."; return; }
         if (IncludeDebugSeries && !CanIncludeDebugSeries) { DebugBundleStatus = "Disconnect and drain all timing before including the complete series."; return; }
         if (DebugLogWindow is null) { DebugBundleStatus = "Choose a log window before saving."; return; }
-        var until = Views.Window.Clock.GetUtcNow();
+        var until = _reviewedUntil;
         var options = new DebugBundleOptions(_reviewedBundleFile, IncludeDebugSeries, until.AddHours(-DebugLogWindow.Hours),
             until, IncludeDebugDescription ? DebugIssueDescription : null, _reviewedBundleId,
-            Views.TimingSettings.PrimaryTimingRoles.Concat(Views.TimingSettings.BackupTimingRoles).Select(r => new SupportTimingRole(r.Role.Kind, r.Role.Index, r.EffectiveSourceType, r.Channel, r.UsesLeaderConnection)).ToArray());
+            Views.TimingSettings.PrimaryTimingRoles.Concat(Views.TimingSettings.BackupTimingRoles).Select(r => new SupportTimingRole(r.Role.Kind, r.Role.Index, r.EffectiveSourceType, r.Channel, r.UsesLeaderConnection)).ToArray())
+            { ReviewedFailures = IncludeFailures ? ReviewedFailures : [] };
         using var cancel = new CancellationTokenSource(); _bundleWrite = cancel; IsDebugBundleBusy = true;
         SavedDebugBundlePath = null;
         try
@@ -315,8 +378,7 @@ public sealed partial class AuditTrailViewModel(DesktopViewModels views, SeriesW
             var path = chosenPath ?? await dialogs.ChooseDebugBundleAsync();
             if (path is null) { DebugBundleStatus = "Export cancelled. No ZIP was created."; return; }
             DebugBundleStatus = "Creating ZIP…";
-            _bundleExporter ??= debugBundleExporter ?? new(_auditReader);
-            var result = await Task.Run(() => _bundleExporter.ExportAsync(path, options, cancel.Token));
+            var result = await Task.Run(() => Exporter.ExportAsync(path, options, cancel.Token));
             SavedDebugBundlePath = result.Path;
             DebugBundleStatus = $"{(result.Notices.Count > 0 ? "Saved with omissions" : "Saved")} · {result.Bytes:N0} bytes · {result.Path}. " + string.Join(" ", result.Notices);
         }

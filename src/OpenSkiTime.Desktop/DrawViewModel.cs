@@ -106,7 +106,7 @@ public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspa
             _settingDraw = true;
             DrawRun = 1;
             _settingDraw = false;
-            _ = LoadDrawAsync();
+            _ = DesktopFailures.ObserveAsync(LoadDrawAsync());
         }
     }
     public int DrawRun
@@ -117,7 +117,7 @@ public sealed partial class DrawViewModel(DesktopViewModels views, SeriesWorkspa
             if (value == _drawRun) { return; }
             if (!_settingDraw && !CanLeaveDrawInput()) { OnPropertyChanged(); return; }
             SetProperty(ref _drawRun, value);
-            if (!_settingDraw) { _ = LoadDrawAsync(); }
+            if (!_settingDraw) { _ = DesktopFailures.ObserveAsync(LoadDrawAsync()); }
         }
     }
     [ObservableProperty] private bool _hasUnsavedRunInput;

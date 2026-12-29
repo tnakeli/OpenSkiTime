@@ -104,7 +104,7 @@ public sealed partial class DrawViewModel
             if (value == _drawField || value is null) { return; }
             if (!_settingDraw && !CanLeaveDrawInput()) { OnPropertyChanged(); return; }
             SetProperty(ref _drawField, value);
-            if (!_settingDraw) { _ = LoadDrawAsync(); }
+            if (!_settingDraw) { _ = DesktopFailures.ObserveAsync(LoadDrawAsync()); }
         }
     }
 

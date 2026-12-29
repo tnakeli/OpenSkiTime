@@ -247,7 +247,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
             if (_liveSnapshot is { } snapshot) { LivePanel.Offer(id, snapshot, _liveLedger?.Name); }
             else if (_livePreDraw is { } preDraw) { LivePanel.OfferPreDraw(id, preDraw, _liveLedger!.Name); }
         }
-        _liveTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => PollLiveTiming());
+        _liveTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, DesktopFailures.TimerTick(PollLiveTiming));
         _liveTimer.Start();
     }
     internal Task StartLiveChannelAsync(LiveTimingChannel channel) => RunLiveControlAsync(async () =>
@@ -389,7 +389,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
         {
             if (_liveGeneration != workspace.Session.Generation)
             {
-                if (!LiveControlBusy) { _ = RunLiveControlAsync(EndPanelAsync); }
+                if (!LiveControlBusy) { _ = DesktopFailures.ObserveAsync(RunLiveControlAsync(EndPanelAsync)); }
                 return;
             }
             if (_stagingLive) { return; }
@@ -409,7 +409,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                 {
                     if (Views.Timing.TimingCompetition?.Id == preDraw.Id && workspace.Timing?.ReadProjection() is { } next
                         && next.List.Id == Views.Timing.TimingList?.Id && next.Snapshot.StartOrder.Count > 0 && !LiveControlBusy)
-                    { _ = RunLiveControlAsync(BuildLiveSnapshotAsync); }
+                    { _ = DesktopFailures.ObserveAsync(RunLiveControlAsync(BuildLiveSnapshotAsync)); }
                     // Documents are shared before the draw too: series PDFs, competition PDFs and generated entry lists.
                     Views.PdfFactory.OfferLivePdfsWhenDue(preDraw.Id, workspace.Timing, null);
                     return;
@@ -422,7 +422,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                 LivePanel.ClearSnapshot();
                 Views.PdfFactory.ResetLiveOffer();
                 // Another race in Timing: the panel moves its running channels to it. Only closing the series stops them.
-                _ = RunLiveControlAsync(async () =>
+                _ = DesktopFailures.ObserveAsync(RunLiveControlAsync(async () =>
                 {
                     if (LivePanel?.IsConnected != true) { return; }
                     if (Views.Timing.TimingCompetition is not null && Views.Timing.TimingList is not null && workspace.Timing?.Snapshot is not null)
@@ -444,7 +444,7 @@ public sealed partial class LiveViewModel(DesktopViewModels views, SeriesWorkspa
                         await LivePanel.RequestAsync(new(Guid.NewGuid(), ControlPanelAction.Reset));
                         ReleaseLiveDestination();
                     }
-                });
+                }));
                 return;
             }
             var projection = workspace.Timing?.ReadProjection();

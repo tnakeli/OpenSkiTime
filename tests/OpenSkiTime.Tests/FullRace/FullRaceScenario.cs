@@ -414,10 +414,10 @@ internal sealed class FullRaceScenario(SyntheticRace race, string root, FullRace
     private static async Task PulseAsync(TimingWorkspace timing, SimulatorTimingSource source, int channel, long timeOfDay)
     {
         var count = timing.Snapshot!.Observations.Count;
-        await source.PulseAsync(channel, timeOfDay);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        while (timing.Snapshot!.Observations.Count <= count) { await Task.Delay(2, timeout.Token); }
-        // Synchronize through the same state gate as automatic assignment.
+        // The simulator receives this acknowledgement after durable append, decode and automatic assignment.
+        await source.PulseAndSaveAsync(channel, timeOfDay, timeout.Token);
+        Assert.Equal(count + 1, timing.Snapshot!.Observations.Count);
         await timing.FollowStartOrderAsync(true);
     }
 

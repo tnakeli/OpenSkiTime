@@ -45,8 +45,8 @@
                     <StackPanel Grid.Column="9" Grid.ColumnSpan="3" Classes="field"><TextBlock Text="DATE *" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionDateText}" PlaceholderText="dd.mm.yyyy" MaxLength="10" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow>
-                    <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Views.Competitions.Disciplines}" SelectedItem="{Binding Views.Competitions.CompetitionDiscipline}" /></StackPanel>
-                    <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox ItemsSource="{Binding Views.Competitions.CompetitionGenders}" SelectedItem="{Binding Views.Competitions.CompetitionGender}" /></StackPanel>
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="DISCIPLINE" Classes="fieldLabel" /><ComboBox Name="CompetitionDisciplinePicker" ItemsSource="{Binding Views.Competitions.Disciplines}" SelectedItem="{Binding Views.Competitions.CompetitionDiscipline}" /></StackPanel>
+                    <StackPanel Grid.Column="4" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="GENDER" Classes="fieldLabel" /><ComboBox Name="CompetitionGenderPicker" ItemsSource="{Binding Views.Competitions.CompetitionGenders}" SelectedItem="{Binding Views.Competitions.CompetitionGender}" /></StackPanel>
                     <StackPanel Grid.Column="8" Grid.ColumnSpan="4" Classes="field"><TextBlock Text="RUNS" Classes="fieldLabel" /><NumericUpDown Value="{Binding Views.Competitions.CompetitionRunCount}" Minimum="1" Maximum="99" FormatString="0" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow>
@@ -67,12 +67,12 @@
                   </local:FormRow>
                   <local:FormRow IsVisible="{Binding Views.Competitions.IsCompetitionFis}">
                     <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CATEGORY" Classes="fieldLabel" />
-                      <ComboBox IsEditable="True" ItemsSource="{Binding Views.Competitions.CompetitionCategoryChoices}" Text="{Binding Views.Competitions.CompetitionCalendarCategory, Mode=TwoWay}" PlaceholderText="e.g. NJR, FIS, NC" /></StackPanel>
+                      <ComboBox Name="CompetitionCalendarCategoryPicker" IsEditable="True" ItemsSource="{Binding Views.Competitions.CompetitionCategoryChoices}" Text="{Binding Views.Competitions.CompetitionCalendarCategory, Mode=TwoWay}" PlaceholderText="e.g. NJR, FIS, NC" /></StackPanel>
                   </local:FormRow>
                   <local:FormRow IsVisible="{Binding Views.Competitions.IsCompetitionFis}">
                     <StackPanel Grid.Column="0" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS CODEX" Classes="fieldLabel" /><TextBox Text="{Binding Views.Competitions.CompetitionFisCode}" /></StackPanel>
                     <StackPanel Grid.Column="6" Grid.ColumnSpan="6" Classes="field"><TextBlock Text="FIS SEASON" Classes="fieldLabel" />
-                      <ComboBox ItemsSource="{Binding Views.Competitions.CompetitionSeasonChoices}" SelectedItem="{Binding Views.Competitions.CompetitionSeason, Mode=TwoWay}" /></StackPanel>
+                      <ComboBox Name="CompetitionSeasonPicker" ItemsSource="{Binding Views.Competitions.CompetitionSeasonChoices}" SelectedItem="{Binding Views.Competitions.CompetitionSeason, Mode=TwoWay}" /></StackPanel>
                   </local:FormRow>
                 </StackPanel>
               </Border>

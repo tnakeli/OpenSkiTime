@@ -4,6 +4,8 @@ using OpenSkiTime.LiveTiming;
 using OpenSkiTime.LiveTiming.Radio;
 using OpenSkiTime.LiveTiming.Radio.Providers;
 
+OpenSkiTime.Diagnostics.FailureReports.Install("Radio");
+
 // Optional race radio. Owned by the live timing control panel through a private current-user pipe and its kill-on-close
 // job. It reads only the read-only live projection, has no series database or device access, and its failure, slowness
 // or a missing network never reaches timing capture or live publishing.
