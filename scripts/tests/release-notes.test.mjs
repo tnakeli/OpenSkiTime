@@ -74,3 +74,23 @@ test('repository changelogs produce notes for their newest released versions', a
   assert.match(appNotes(section(app, newest(app)), server, newest(app)), /## Live timing/);
   assert.match(liveNotes(section(server, newest(server)), newest(server)), /## Live timing server/);
 });
+
+test('both changelogs link issue numbers to the matching repository issue', async () => {
+  for (const file of ['CHANGELOG.md', 'CHANGELOG-LIVE.md']) {
+    const text = await readFile(new URL('../../' + file, import.meta.url), 'utf8');
+    for (const line of text.split('\n')) {
+      for (const [, id, url] of line.matchAll(/\[#(\d+)\]\(([^)]+)\)/g)) {
+        assert.equal(url, 'https://github.com/tnakeli/OpenSkiTime/issues/' + id, file + ' ' + line);
+      }
+      assert.doesNotMatch(line, /\(#\d+\)/, file + ' needs a clickable issue link');
+    }
+  }
+});
+
+test('issue links survive extraction and publication in both products', () => {
+  const link = '([#292](https://github.com/tnakeli/OpenSkiTime/issues/292))';
+  const appChange = section(changelog.replace('live protocol 2.', 'live protocol 2. ' + link), '1.2.0-preview.1');
+  const liveChange = section(live.replace('Live protocol: 2', 'Live protocol: 2\n\n- Update. ' + link), '0.3.0');
+  assert.ok(appNotes(appChange, live, '1.2.0-preview.1').includes(link));
+  assert.ok(liveNotes(liveChange, '0.3.0').includes(link));
+});

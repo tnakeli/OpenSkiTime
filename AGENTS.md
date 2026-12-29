@@ -1,6 +1,8 @@
 # Repository engineering rules
 
 - Write all project documentation in English.
+- For every user-facing change with a related GitHub issue, end the corresponding entry in `CHANGELOG.md` or `CHANGELOG-LIVE.md` with a clickable issue reference such as ([#292](https://github.com/tnakeli/OpenSkiTime/issues/292)). Link each relevant issue on its own change, including when a PR resolves several issues. Verify the issue against its scope and the implementation. A PR number alone does not identify an issue. Leave changes without a related issue unnumbered.
+- Before a PR or release, check the change list against the linked issues, commits and merged PRs. Verify that every user-facing fix and feature is covered and that the generated release notes retain the correct issue links.
 - When adding, changing or removing an operator function, update the use case, control catalogue, [inventory](docs/ai-control.md), CLI and MCP tests, generated command reference, documentation and changelog in the same pull request. Record a reason for any exclusion. Raise the control protocol version for an incompatible change.
 
 - Target .NET 10 LTS. Build desktop-first and Windows-first with an isolated path to Linux support. Local race operation must work offline.

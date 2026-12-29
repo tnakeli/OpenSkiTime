@@ -65,6 +65,10 @@ Series files are upgraded from version 0.5.0 on: the schema of 0.4.0 is the supp
 
 Add user-visible changes under `## [Unreleased]` in the relevant changelog during normal pull requests, using the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) groups *Added*, *Changed*, *Fixed*, *Removed* and *Security*. Write for operators, not developers: describe behavior and limitations, not implementation. Do not mention internal planning, agent workflows or personal data. Dependency and CI-only changes need no entry unless they affect users.
 
+End each change with links to the GitHub issues it addresses, for example ([#292](https://github.com/tnakeli/OpenSkiTime/issues/292)). Use the same format in both changelogs. Check the actual issue scope, especially when one PR contains several changes. Leave entries with no related issue unnumbered.
+
+Before tagging either product, compare the changelog with the merged pull requests and commits since its previous release. Check for omitted user-facing changes and missing or incorrect issue links. Generate the notes with `scripts/release-notes.mjs` and verify the links there as well. The generator copies the changelog text and cannot infer missing references.
+
 ## Application release checklist
 
 1. **Decide the version.** Confirm that the changelog states whether the version changes the `.ost` schema, and that every schema change has an upgrade step and test.
