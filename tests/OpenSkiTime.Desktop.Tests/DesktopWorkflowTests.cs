@@ -1161,6 +1161,19 @@ public partial class DesktopWorkflowTests
         public Func<string, Task<bool>>? ConfirmReturnToStart { get; set; }
         public Func<string, Task<bool>>? ConfirmLeaveTiming { get; set; }
         public string? ExportPath { get; set; }
+        public string? CategoryFileName { get; private set; }
+        public Func<string, Task<bool>>? ConfirmRulesFile { get; set; }
+        public Task<bool> ConfirmReplaceCategoryRulesFileAsync(string name) => ConfirmRulesFile?.Invoke(name) ?? Task.FromResult(false);
+        public IOException? RulesPickerFailure { get; set; }
+        public Func<CopyFromViewModel, Task<bool>>? ReviewRules { get; set; }
+        public Task<string?> ChooseCategoryRulesSaveAsync(string suggestedName)
+        {
+            CategoryFileName = suggestedName;
+            return Task.FromResult(ExportPath);
+        }
+        public Task<string?> ChooseCategoryRulesOpenAsync() => RulesPickerFailure is { } failure
+            ? Task.FromException<string?>(failure) : Task.FromResult(ExportPath);
+        public Task<bool> ReviewCategoryRulesAsync(CopyFromViewModel preview) => ReviewRules?.Invoke(preview) ?? Task.FromResult(false);
         public int? RequestedDiscardCount { get; private set; }
         public Task<string?> ChooseNewAsync(string suggestedName) => Task.FromResult<string?>(NewPath);
         public Task<string?> ChooseOpenAsync() => Task.FromResult<string?>(OpenPath);

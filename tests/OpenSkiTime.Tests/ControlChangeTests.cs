@@ -279,6 +279,11 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.NotEmpty(savedRules);
         await Change("categories.load", new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") });
         Assert.Equal(savedRules, (await _workspace.ReadCompetitorDeskAsync()).Categories.Select(x => x.Values));
+        var rulesPath = Path.Combine(_root.FullName, "classes.ostrules");
+        var exportRules = new { request_id = Guid.NewGuid(), basis = await Basis("categories.list"), path = rulesPath };
+        await Change("categories.export", exportRules);
+        Assert.Equal(savedRules, CategoryRuleFile.Read(await File.ReadAllBytesAsync(rulesPath), 2026));
+        await Change("categories.replace", exportRules with { request_id = Guid.NewGuid() });
         var folder = _root.CreateSubdirectory("backups").FullName;
         await Change("backups.configure", new { request_id = Guid.NewGuid(), basis = await Basis("backups.settings"),
             enabled = true, directory = folder });
@@ -537,6 +542,52 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await Change("copy.apply", categories with { request_id = Guid.NewGuid(),
             basis = await Basis("copy.preview", new { path, part = "CategoryRules" }) });
         Assert.Equal("Test", Assert.Single((await _workspace.ReadCompetitorDeskAsync()).Categories).Values.Label);
+    }
+
+    [Fact]
+    public async Task ChangedCategoryFilesCannotReplaceTheEventOrBeOverwrittenAfterReview()
+    {
+        _allow = true;
+        var path = Path.Combine(_root.FullName, "transfer.ostrules");
+        var first = CategoryRuleFile.Write([new("First", 2000, 2004, null, 0)], 2026);
+        var second = CategoryRuleFile.Write([new("Second", 2001, 2005, Gender.Male, 1)], 2026);
+        await File.WriteAllBytesAsync(path, first);
+        var options = new { path, part = "CategoryRules" };
+        var apply = new { request_id = Guid.NewGuid(), options.path, options.part, basis = await Basis("copy.preview", options) };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("copy.apply", apply, apply.request_id)).Error?.Code);
+        await File.WriteAllBytesAsync(path, second);
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+        Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
+        await Change("copy.apply", apply with { request_id = Guid.NewGuid(), basis = await Basis("copy.preview", options) });
+        Assert.Equal("Second", Assert.Single((await _workspace.ReadCompetitorDeskAsync()).Categories).Values.Label);
+
+        var replace = new { request_id = Guid.NewGuid(), path, basis = await Basis("categories.list") };
+        using (var locked = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var blocked = replace with { request_id = Guid.NewGuid() };
+            Assert.Equal(ControlErrors.Blocked, (await Send("categories.replace", blocked, blocked.request_id)).Error?.Code);
+        }
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.replace", replace, replace.request_id)).Error?.Code);
+        await File.WriteAllBytesAsync(path, first);
+        Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+        Assert.Equal(first, await File.ReadAllBytesAsync(path));
+
+        var retry = replace with { request_id = Guid.NewGuid() };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.replace", retry, retry.request_id)).Error?.Code);
+        using (var desktop = CategoryRuleFile.TryReserveDestination(path))
+        {
+            Assert.NotNull(desktop);
+            Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+            Assert.Equal(first, await File.ReadAllBytesAsync(path));
+        }
+        await Change("categories.replace", replace with { request_id = Guid.NewGuid() });
+        Assert.Equal(second, await File.ReadAllBytesAsync(path));
+        Assert.False(File.Exists(path + ".lock"));
+        var export = replace with { request_id = Guid.NewGuid(), path = Path.Combine(_root.FullName, "new.ostrules") };
+        using var otherWindow = CategoryRuleFile.TryReserveDestination(export.path);
+        Assert.NotNull(otherWindow);
+        Assert.Equal(ControlErrors.Conflict, (await Send("categories.export", export, export.request_id)).Error?.Code);
+        Assert.False(File.Exists(export.path));
     }
 
     [Fact]

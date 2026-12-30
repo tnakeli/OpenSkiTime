@@ -59,7 +59,7 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
         { return coordinator.SubmitPdfAsync(client, request, token => PrepareAsync(client, command, request, token), reads.Files, ct); }
         if (command.Area == "live" && command.Name is not ("live.publish" or "live.withdraw"))
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
-        if (command.Name is "results.export" or "results.replace" or "report.export" or "report.replace")
+        if (command.Name is "results.export" or "results.replace" or "report.export" or "report.replace" or "categories.export" or "categories.replace")
         { return coordinator.SubmitLocalAsync(client, request, token => PrepareAsync(client, command, request, token), ct); }
         if (command.Name is "backups.configure" or "categories.store")
         { return coordinator.SubmitLocalAsync(client, request, token => PreparePreferenceAsync(client, command, request, token), ct); }
@@ -222,6 +222,25 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
                 var row = new DeskBatchRow(id, values, race is null ? [] : [new(race.Id, entered, false, null)]);
                 return Plan(edit, "Save competitor", values.Surname,
                     (context, token) => workspace.ApplyDeskBatchAsync(new(series.Id, series.Revision, [row], []), context, token));
+            }
+            case "categories.export":
+            case "categories.replace":
+            {
+                var rules = view.Desk.Categories.Select(x => x.Values).ToArray();
+                var bytes = CategoryRuleFile.Write(rules, series.Values.EndDate.Year);
+                FilePreview file;
+                try { file = await reads.Files.PreviewAsync(args.Text("path")!, ControlFileKind.CategoryRules, source: false, ct); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { throw new ControlException(ControlErrors.Blocked, "Check access to the selected category rules file and try again."); }
+                if (file.Exists != (command.Name == "categories.replace"))
+                { throw new ControlException(ControlErrors.Blocked, file.Exists ? "Review the existing file with categories.replace." : "Use categories.export for a new file."); }
+                return new(target, command.Risk, file.Exists ? "Replace category rules file" : "Export category rules",
+                    $"{series.Values.Name} · {rules.Length} category rules · {file.Path}", ReadQuery.Digest(new { fingerprint, file }),
+                    new(EditorKind.Categories), async (_, token) =>
+                    {
+                        if (workspace.Session.Generation != generation) { throw new SeriesConflictException(); }
+                        await reads.Files.WriteAsync(file, bytes, token);
+                    });
             }
             case "categories.save":
             case "categories.remove":

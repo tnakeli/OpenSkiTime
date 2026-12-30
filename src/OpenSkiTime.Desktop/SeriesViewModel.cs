@@ -331,7 +331,7 @@ public sealed partial class SeriesViewModel(DesktopViewModels views, SeriesWorks
     internal static string TodayText()
         => FormatDate(DateOnly.FromDateTime(DateTime.Today));
 
-    private static string SafeFileName(string name)
+    internal static string SafeFileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
         return string.Concat(name.Select(c => invalid.Contains(c) ? '_' : c)).Trim();

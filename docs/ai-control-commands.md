@@ -153,6 +153,30 @@ Replace this event's age classes with one saved set.
 - `--basis` (Text, required) Exact basis token from categories.preset with the same name in this application instance.
 - `--name` (Text, optional) Category set name, up to 80 characters. Omit for Saved rules.
 
+## `categories.export`
+
+Save this event's category rules to a new .ostrules file.
+
+**Change** · `openskitime categories export`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.list in this application instance.
+- `--path` (Text, required) Absolute local path ending in .ostrules.
+
+## `categories.replace`
+
+Replace an existing .ostrules file with this event's category rules.
+
+**Approval** · `openskitime categories replace`
+
+**Response** · Saved revision as a string, or an approval or error with the request ID.
+
+- `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
+- `--basis` (Text, required) Exact basis token from categories.list in this application instance.
+- `--path` (Text, required) Absolute local path ending in .ostrules.
+
 ## `series.edit`
 
 Edit event details. Omitted fields keep their saved values.
@@ -633,14 +657,14 @@ List races available for copying.
 
 ## `copy.preview`
 
-Preview changes from another race or the category rules of another event.
+Preview changes from another race or a category rules file.
 
 **Read** · `openskitime copy preview`
 
 **Response** · Each changed field with its current and proposed values.
 
 - `--part` (Choice, required, CourseAndDelegate / Organization / Runs / CategoryRules) Group of settings to copy.
-- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--path` (Text, optional) Absolute local .ost path or, for CategoryRules, a .ostrules path. Omit for the open event. Other files require change access.
 - `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
 - `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
 - `--limit` (WholeNumber, optional, min 1, max 200) How many rows to return: 50 when left out, at most 200.
@@ -657,7 +681,7 @@ Apply exactly one previewed group of settings to the open event.
 - `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
 - `--basis` (Text, required) Exact basis token from copy.preview in this application instance.
 - `--part` (Choice, required, CourseAndDelegate / Organization / Runs / CategoryRules) Group of settings to copy.
-- `--path` (Text, optional) Absolute local path of another .ost file. Omit for the open event. Other files require change access.
+- `--path` (Text, optional) Absolute local .ost path or, for CategoryRules, a .ostrules path. Omit for the open event. Other files require change access.
 - `--source-id` (Text, optional) Source race ID from copy.sources. Omit for CategoryRules.
 - `--competition` (Text, optional) Destination race in the open event. Omit for CategoryRules.
 
