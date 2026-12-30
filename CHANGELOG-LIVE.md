@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-30
+
+Live protocol: 2
+
 ### Changed
 
 - The live server asks crawlers to skip all paths and marks responses as non-indexable. Spectators can still follow links from the organizer.
@@ -250,7 +254,8 @@ Live protocol: 1 (implicit)
 
 - First hosted deployment: public race list, responsive race view, publisher keys for session creation and `security.txt`.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.2...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.3...HEAD
+[0.12.3]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.2...live-v0.12.3
 [0.12.2]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.1...live-v0.12.2
 [0.12.1]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.12.0...live-v0.12.1
 [0.12.0]: https://github.com/tnakeli/OpenSkiTime/compare/live-v0.11.0...live-v0.12.0
