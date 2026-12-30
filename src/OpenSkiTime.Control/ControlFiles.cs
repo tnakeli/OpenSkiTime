@@ -1,8 +1,9 @@
 using System.Security.Cryptography;
+using OpenSkiTime.Application;
 
 namespace OpenSkiTime.AiControl;
 
-public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay, Receipt }
+public enum ControlFileKind { Series, TabSeparated, PrintableList, Results, Pdf, SkiAlpPro, Replay, Receipt, CategoryRules }
 
 public sealed record FilePreview(string Path, ControlFileKind Kind, string? ContentHash)
 {
@@ -27,6 +28,7 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         ControlFileKind.Results => ".xml",
         ControlFileKind.Pdf => ".pdf",
         ControlFileKind.SkiAlpPro => ".scdb",
+        ControlFileKind.CategoryRules => CategoryRuleFile.Extension,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
@@ -167,6 +169,8 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
         { throw CommandArguments.Invalid("Choose a non-empty image up to 20 MB or timing file up to 16 MB."); }
         if (kind == ControlFileKind.TabSeparated && stream.Length > TableByteLimit)
         { throw CommandArguments.Invalid("The competitor table is too large. Split it into files of at most 1 MiB."); }
+        if (kind == ControlFileKind.CategoryRules && stream.Length > CategoryRuleFile.MaxBytes)
+        { throw CommandArguments.Invalid("Choose a category rules file of at most 1 MiB."); }
         var hash = await SHA256.HashDataAsync(stream, ct);
         return new(full, kind, Convert.ToHexString(hash));
     }

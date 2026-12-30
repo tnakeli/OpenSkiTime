@@ -52,6 +52,11 @@ public static partial class CommandCatalogue
             RequestId, Basis("categories.preset with the same name"), preset);
         yield return new("categories.load", RiskClass.Approval, "Replace this event's age classes with one saved set.", Saved,
             RequestId, Basis("categories.preset with the same name"), preset);
+        CommandParameter rulesPath = new("path", ParameterKind.Text, "Absolute local path ending in .ostrules.") { Required = true };
+        yield return new("categories.export", RiskClass.Change, "Save this event's category rules to a new .ostrules file.", Saved,
+            RequestId, Basis("categories.list"), rulesPath);
+        yield return new("categories.replace", RiskClass.Approval, "Replace an existing .ostrules file with this event's category rules.", Saved,
+            RequestId, Basis("categories.list"), rulesPath);
 
         yield return new("series.edit", RiskClass.Change, "Edit event details. Omitted fields keep their saved values.", Saved,
             [RequestId, Basis("series.show"), new("series", ParameterKind.Text, "Event ID from series.show.") { Required = true },
@@ -180,10 +185,11 @@ public static partial class CommandCatalogue
         var target = s_competition with { Required = false, Description = "Destination race in the open event. Omit for CategoryRules." };
         yield return new("copy.sources", RiskClass.Read, "List races available for copying.",
             "source event name, category count and races with IDs.", other, s_limit, s_cursor);
-        yield return new("copy.preview", RiskClass.Read, "Preview changes from another race or the category rules of another event.",
-            "each changed field with its current and proposed values.", part, other, from, target, s_limit, s_cursor);
+        var sourceFile = other with { Description = "Absolute local .ost path or, for CategoryRules, a .ostrules path. Omit for the open event. Other files require change access." };
+        yield return new("copy.preview", RiskClass.Read, "Preview changes from another race or a category rules file.",
+            "each changed field with its current and proposed values.", part, sourceFile, from, target, s_limit, s_cursor);
         yield return new("copy.apply", RiskClass.Approval, "Apply exactly one previewed group of settings to the open event.", Saved,
-            RequestId, Basis("copy.preview"), part, other, from, target);
+            RequestId, Basis("copy.preview"), part, sourceFile, from, target);
 
         CommandParameter skiFile = new("path", ParameterKind.Text, "Absolute local path of the Ski-Alp-Pro .scdb event or its Ex file.") { Required = true };
         CommandParameter scope = new("scope", ParameterKind.Choice, "Import up to and including this stage.")

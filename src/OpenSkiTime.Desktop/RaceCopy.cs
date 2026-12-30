@@ -28,6 +28,7 @@ public sealed partial class CopyFromViewModel : ObservableObject
     }
 
     public string Title { get; }
+    public string OtherFileLabel { get; init; } = "Other event file…";
     public bool ChoosesRace { get; }
     public ObservableCollection<CopySourceRace> Races { get; } = [];
     public ObservableCollection<CopyField> Changes { get; } = [];

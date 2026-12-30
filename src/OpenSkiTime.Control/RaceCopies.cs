@@ -9,12 +9,20 @@ internal static class RaceCopies
     private sealed record Proposal(ReadBasis Basis, Source Source, string From, string To, CopyTarget Part,
         SavedRaceCopy Copy, Guid? ChangedDestination);
 
-    private static async Task<Source> SourceAsync(CommandArguments args, SeriesWorkspace workspace, ReadDispatcher reads, CancellationToken ct)
+    private static async Task<Source> SourceAsync(CommandArguments args, SeriesWorkspace workspace, ReadDispatcher reads, CancellationToken ct,
+        int? categoryYear = null)
     {
         if (args.Text("path") is not { } path) { return new(await workspace.ReadOpenCopySourceAsync(ct), null); }
         try
         {
             var files = reads.Files;
+            if (categoryYear is { } year && string.Equals(Path.GetExtension(path), CategoryRuleFile.Extension, StringComparison.OrdinalIgnoreCase))
+            {
+                var rulesFile = await files.PreviewAsync(path, ControlFileKind.CategoryRules, source: true, ct);
+                var bytes = await files.ReadAsync(rulesFile, CategoryRuleFile.MaxBytes, ct);
+                var rules = CategoryRuleFile.Read(bytes, year);
+                return new(new(rulesFile.Path, Path.GetFileName(rulesFile.Path), [], rules), rulesFile);
+            }
             var file = await files.PreviewAsync(path, ControlFileKind.Series, source: true, ct);
             var other = await workspace.ReadCopySourceAsync(file.Path, ct);
             await files.RecheckAsync(file, ct);
@@ -33,7 +41,7 @@ internal static class RaceCopies
         var part = Enum.Parse<CopyTarget>(args.Text("part")!);
         var name = args.Text("competition");
         var id = args.Id("source_id");
-        var source = await SourceAsync(args, workspace, reads, ct);
+        var source = await SourceAsync(args, workspace, reads, ct, part == CopyTarget.CategoryRules ? series.Values.EndDate.Year : null);
         var from = source.Event.SeriesName;
         var to = series.Values.Name;
         Guid? destination = null;
@@ -42,7 +50,7 @@ internal static class RaceCopies
         if (part == CopyTarget.CategoryRules)
         {
             if (source.File is null || name is not null || id is not null)
-            { throw CommandArguments.Invalid("Give another event path and no races for CategoryRules."); }
+            { throw CommandArguments.Invalid("Give a category rules file or another event file and no races for CategoryRules."); }
             copy = SavedRaceCopy.Rules(source.Event.CategoryRules, view);
         }
         else

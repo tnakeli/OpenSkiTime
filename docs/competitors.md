@@ -28,6 +28,15 @@ Choose a name and click **Load saved rules (replace)** to apply it to the whole 
 
 The named sets stay on this computer. The applied rules travel with the event file.
 
+## Transfer category rules to another computer
+
+1. In **Competitors → Category rules**, check the rules in the grid. To export a named set, load it into the event first. Selecting a name only suggests a filename.
+2. Choose **Save to file…** and save a file such as `FAM.ostrules`. It contains the category labels, birth years, gender and display order. It contains no competitors or timing data.
+3. In the destination event, choose **Load from file…**. Compare **Current** and **New**, including any rows with a blank new value. Check the birth years for the destination season. **Apply** replaces all rules in that event and updates the competitors' categories. **Cancel** leaves them unchanged.
+4. To keep the imported rules as a named set on this computer, choose **Save rules for reuse**.
+
+The portable file is UTF-8 JSON with `Version` 1 and a non-empty `Rules` array. Each rule has `Label`, `BirthYearMin`, `BirthYearMax`, `Gender` (a gender name or `null` for any) and `DisplayOrder`. The size limit is 1 MiB. The whole set must pass validation before it can replace any rules.
+
 ## Points
 
 The **POINTS** column holds one points value for every discipline. Type it in the grid, or paste a `Points` column from Excel (blank cells keep the saved value, `~` clears it; the import preview marks changed points). A competitor with a Points value is ordered by it in every discipline; without one the draw uses the FIS points of the race discipline. Update from FIS list keeps typed Points. Points are saved with the competitor in the series file, so every race of a series uses the same values. A yellow **POINTS** cell marks an unsaved change. The highlight clears as soon as the saved points appear. CLI and MCP imports skip the approval card when every row matches an existing competitor, only points change, no entries or bibs are supplied and nothing needs review.

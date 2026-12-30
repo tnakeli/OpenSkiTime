@@ -10,7 +10,7 @@
           <TextBlock Classes="cardTitle" Text="Source" />
           <Button Grid.Column="1" Name="CopyFromThisFile" Content="This event file" Command="{Binding UseOpenSeriesCommand}"
                   IsEnabled="{Binding !IsBusy}" Classes="secondaryAction" IsVisible="{Binding ChoosesRace}" />
-          <Button Grid.Column="3" Name="CopyFromOtherFile" Content="Other event file…" Command="{Binding ChooseOtherFileCommand}"
+          <Button Grid.Column="3" Name="CopyFromOtherFile" Content="{Binding OtherFileLabel}" Command="{Binding ChooseOtherFileCommand}"
                   IsEnabled="{Binding !IsBusy}" Classes="secondaryAction" />
         </Grid>
         <TextBlock Name="CopyFromSourceText" Text="{Binding SourceText}" FontWeight="SemiBold"

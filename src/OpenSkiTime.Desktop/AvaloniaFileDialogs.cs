@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using OpenSkiTime.Application;
 
 namespace OpenSkiTime.Desktop;
 
@@ -21,6 +22,9 @@ public interface IFileDialogs
     Task<bool> ConfirmRedrawAsync() => Task.FromResult(true);
     Task<bool> ConfirmRedrawBlockAsync() => Task.FromResult(true);
     Task<bool> ConfirmReplaceCategoryPresetAsync(string name) => Task.FromResult(false);
+    Task<string?> ChooseCategoryRulesSaveAsync(string suggestedName) => Task.FromResult<string?>(null);
+    Task<string?> ChooseCategoryRulesOpenAsync() => Task.FromResult<string?>(null);
+    Task<bool> ReviewCategoryRulesAsync(CopyFromViewModel preview) => Task.FromResult(false);
     Task<bool> ConfirmReturnToStartAsync(string racer) => Task.FromResult(false);
     /// <summary>Confirms leaving Timing (or closing) while racers are on course.</summary>
     Task<bool> ConfirmLeaveTimingAsync(string warning) => Task.FromResult(true);
@@ -100,6 +104,30 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
     public Task<bool> ConfirmReplaceCategoryPresetAsync(string name)
         => ConfirmAsync("Replace saved category set", $"Replace '{name}' on this computer with the current event's rules?",
             "Replace", "Cancel");
+
+    private static readonly FilePickerFileType s_rulesType = new("OpenSkiTime category rules")
+    { Patterns = ["*" + CategoryRuleFile.Extension] };
+
+    public async Task<string?> ChooseCategoryRulesSaveAsync(string suggestedName)
+    {
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save category rules", SuggestedFileName = suggestedName, ShowOverwritePrompt = true,
+            DefaultExtension = CategoryRuleFile.Extension[1..], FileTypeChoices = [s_rulesType]
+        });
+        return file is null ? null : file.TryGetLocalPath() ?? throw new IOException("Choose a local file.");
+    }
+
+    public async Task<string?> ChooseCategoryRulesOpenAsync()
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Load category rules", AllowMultiple = false, FileTypeFilter = [s_rulesType]
+        });
+        return files.Count == 0 ? null : files[0].TryGetLocalPath() ?? throw new IOException("Choose a local file.");
+    }
+
+    public Task<bool> ReviewCategoryRulesAsync(CopyFromViewModel preview) => new CopyFromDialog(preview).ShowDialog<bool>(owner);
 
     public async Task<string?> ChooseStartListExportAsync(string suggestedName, bool print)
     {

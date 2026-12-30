@@ -12,6 +12,77 @@ namespace OpenSkiTime.Tests;
 
 public partial class DesktopWorkflowTests
 {
+    [AvaloniaFact]
+    public async Task CategoryRulesFileAppliesOnlyReviewedRulesAndLeavesLocalSetsAlone()
+    {
+        var root = Directory.CreateTempSubdirectory("ost-category-file-");
+        try
+        {
+            var local = root.FullName;
+            var path = Path.Combine(local, "race.ost");
+            var file = Path.Combine(local, "FAM.ostrules");
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore());
+            var series = await workspace.CreateAsync(path, new("Synthetic event", "Test", "Club", new(2026, 12, 1), new(2026, 12, 1), "FIN", "2026/27"));
+            var junior = new CategoryRuleValues("Junior", 2009, 2010, Gender.Female, 1);
+            var fam = new CategoryRuleValues("N16–29", 1998, 2011, Gender.Female, 2);
+            var saved = await workspace.SaveCategoryRuleAsync(null, junior, series.Revision);
+            await workspace.SaveDeskRowAsync(null, new("SYNTHETIC", "Racer", 2009, null, "FIN", "Club", Gender.Female), null, false, null, saved.Revision);
+            var store = new CategoryRulePresetStore(local);
+            await store.SaveAsync([junior], "FAM");
+            var dialogs = new FileDialogsStub { NewPath = path, OpenPath = path, BackupPath = path + ".bak", ExportPath = file };
+            using var vm = new DesktopViewModels(workspace, dialogs, categoryRulePresetStore: store, recentSeriesStore: new(local), fisStore: new(local));
+            await vm.Series.OpenSeriesCommand.ExecuteAsync(null);
+            await vm.Navigation.ShowCompetitorsCommand.ExecuteAsync(null);
+            var desk = vm.Competitors;
+            var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800, WindowState = WindowState.Normal };
+            window.Show();
+            try
+            {
+                Assert.Same(desk.SaveCategoryRulesFileCommand, window.FindControl<Button>("SaveCategoryRulesFileButton")!.Command);
+                Assert.Same(desk.LoadCategoryRulesFileCommand, window.FindControl<Button>("LoadCategoryRulesFileButton")!.Command);
+                desk.CategoryPresetName = "Junior";
+                await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.Equal("Junior.ostrules", dialogs.CategoryFileName);
+                var original = await File.ReadAllBytesAsync(file);
+                Assert.Equal(junior, Assert.Single(CategoryRuleFile.Read(original, 2026)));
+                Assert.DoesNotContain("SYNTHETIC", await File.ReadAllTextAsync(file), StringComparison.OrdinalIgnoreCase);
+                dialogs.ExportPath = path;
+                await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError);
+                dialogs.ExportPath = file;
+                var revision = (await workspace.ReadAsync()).Revision;
+                await File.WriteAllTextAsync(file, "{}");
+                await desk.LoadCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError);
+                await File.WriteAllBytesAsync(file, CategoryRuleFile.Write([fam], 2026));
+                await desk.LoadCategoryRulesFileCommand.ExecuteAsync(null); // cancel
+                Assert.Equal(revision, (await workspace.ReadAsync()).Revision);
+                desk.CategoryLabel = "Draft";
+                await desk.LoadCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError);
+                Assert.Equal("Draft", desk.CategoryLabel);
+                desk.NewCategoryRuleCommand.Execute(null);
+                dialogs.ReviewRules = async preview =>
+                {
+                    Assert.True(preview.CanApply);
+                    Assert.Contains(preview.Changes, x => x.Field == junior.Label && x.New.Length == 0);
+                    Assert.Contains(preview.Changes, x => x.Field == fam.Label && x.New.Contains("1998", StringComparison.Ordinal));
+                    await File.WriteAllBytesAsync(file, original); // The accepted preview wins even if the file changes.
+                    return true;
+                };
+                await desk.LoadCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.Equal(fam.Label, Assert.Single(desk.VisibleCompetitors, x => !x.IsPlaceholder).Category);
+                Assert.Equal(fam, Assert.Single((await workspace.ReadCompetitorDeskAsync()).Categories).Values);
+                Assert.Equal(junior, Assert.Single(await store.LoadAsync("FAM")));
+                Assert.Equal("FAM", desk.CategoryPresetName);
+            }
+            finally { window.Close(); }
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public async Task NamedCategoryPresetsPreserveLegacyRulesAndRejectStaleOrDamagedCopies()
     {
@@ -138,11 +209,29 @@ public partial class DesktopWorkflowTests
                 await client.CallAsync("requests.wait", new { args.request_id, seconds = 10 });
             }
             await Copy("categories.store", "FAM");
+            var file = Path.Combine(root.FullName, "FAM.ostrules");
+            var export = new { request_id = Guid.NewGuid(), path = file, basis = (await client.CallAsync("categories.list", new { })).Basis };
+            await client.CallAsync("categories.export", export);
+            Assert.Equal("Open", Assert.Single(CategoryRuleFile.Read(await File.ReadAllBytesAsync(file), 2026)).Label);
+            await client.CallAsync("categories.export", export with { request_id = Guid.NewGuid() }, expectedError: ControlErrors.Blocked);
+            var replace = export with { request_id = Guid.NewGuid() };
+            await client.CallAsync("categories.replace", replace, expectApproval: true);
+            vm.Control.RefreshApproval();
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
+            await client.CallAsync("requests.wait", new { replace.request_id, seconds = 10 });
             var names = await client.CallAsync("categories.presets", new { });
             Assert.Equal(["ES-Alppi", "FAM"], names.Result!.Value.EnumerateArray().Select(x => x.GetString()));
             await Copy("categories.load", "ES-Alppi");
             Assert.Equal("Junior", Assert.Single((await workspace.ReadCompetitorDeskAsync()).Categories).Values.Label);
             Assert.Equal("Open", Assert.Single(await store.LoadAsync("FAM")).Label);
+            var preview = await client.CallAsync("copy.preview", new { part = "CategoryRules", path = file });
+            var apply = new { request_id = Guid.NewGuid(), part = "CategoryRules", path = file, basis = preview.Basis };
+            await client.CallAsync("copy.apply", apply, expectApproval: true);
+            vm.Control.RefreshApproval();
+            Assert.Contains("FAM.ostrules", vm.Control.Approval!.Preview, StringComparison.Ordinal);
+            await vm.Control.ApproveRequestCommand.ExecuteAsync(vm.Control.Approval);
+            await client.CallAsync("requests.wait", new { apply.request_id, seconds = 10 });
+            Assert.Equal("Open", Assert.Single((await workspace.ReadCompetitorDeskAsync()).Categories).Values.Label);
             await vm.Window.PrepareWindowCloseAsync();
         }
         finally { root.Delete(true); }

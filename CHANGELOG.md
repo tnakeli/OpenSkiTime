@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Share category rules between computers.** In Competitors → Category rules, choose **Save to file…** to save the current rules in an `.ostrules` file. Use **Load from file…** to review and apply them in another event. The file contains no competitor details or times.
+
 ### Changed
 
 - New illustrated guides in English and Finnish cover [TIMY3 USB setup](https://openskiti.me/guide/alge-timy3-usb/), [EET for a missing finish](https://openskiti.me/guide/fis-eet/) and the [FIS timing report](https://openskiti.me/guide/fis-timing-report/). The [Finnish download](https://openskiti.me/fi/lataa/) and [getting-started guide](https://openskiti.me/fi/opas/) cover installation, club start lists and timing practice. The website also clarifies driver installation, FIS submissions and parallel testing.

@@ -654,12 +654,16 @@
                       ToolTip.Tip="Replace all rules in this event series with the selected set. Check the birth years for this season." />
             </StackPanel>
           </local:FormRow>
-          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource FormGap}">
+          <WrapPanel ItemSpacing="{DynamicResource FormGap}" LineSpacing="{DynamicResource FormGap}">
+            <Button Name="SaveCategoryRulesFileButton" Content="Save to file…" Command="{Binding Competitors.SaveCategoryRulesFileCommand}" Classes="secondaryAction"
+                    ToolTip.Tip="Save the current event's category rules to share with another race office." />
+            <Button Name="LoadCategoryRulesFileButton" Content="Load from file…" Command="{Binding Competitors.LoadCategoryRulesFileCommand}" Classes="secondaryAction"
+                    ToolTip.Tip="Review the rules in a file before replacing this event's category rules." />
             <Button Name="DefaultCategoriesButton" Content="Default classes (replace)" Command="{Binding Competitors.LoadDefaultCategoriesCommand}" Classes="secondaryAction" ToolTip.Tip="Replace the rules with the age classes of this season: N and M 10, 12, 14, 16, 18, 21 and general." />
             <Button Name="CopyCategoryRulesButton" Content="Copy from event file…" Tag="CategoryRules" Click="CopyFrom_Click" Classes="secondaryAction"
                     ToolTip.Tip="Replace the category rules with those of another event file, after a preview." />
             <Button Content="Update categories" Command="{Binding Competitors.UpdateCategoriesCommand}" Classes="secondaryAction" />
-          </StackPanel>
+          </WrapPanel>
           </StackPanel>
         </Expander>
         </StackPanel>

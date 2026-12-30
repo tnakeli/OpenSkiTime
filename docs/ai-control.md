@@ -100,6 +100,8 @@ Read `backups.settings` before using `backups.configure`. Choose an existing loc
 
 Use `categories.presets` to list the saved sets of age classes on this computer. Read `categories.preset` with the chosen or new `name`, then use that name and basis with `categories.store` to save the event's rules or `categories.load` to replace the event's rules. Omitting the name selects **Saved rules**, including the set from earlier versions. Check the set name and direction of the copy before approving. With pseudonyms on, review the names and rules in OpenSkiTime.
 
+To share the current event's rules, use the basis from `categories.list` with `categories.export` and a new local `.ostrules` path. Use `categories.replace` to review an existing file before overwriting it. To load one, use `copy.preview` with `part=CategoryRules` and the file path, then `copy.apply` with the same options and preview basis. This replaces the event's rules and leaves the named sets on this computer unchanged.
+
 Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. Switching files drains capture under the same rules as leaving Timing. An agent cannot respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
 
 Use `copy.sources` to find another race in this event or give the path of a separate event file. With `copy.preview`, specify the source ID, destination competition and one group of settings. Review all pages, including any fields that become blank. For CategoryRules, give the other event's path and omit both races. Use the same options and preview basis with `copy.apply`. The operator can approve the copy only while the data still matches the preview.
@@ -209,6 +211,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/Automatic backup preferences` | Inspect the saved backup folder and whether backups are enabled | `backups.settings` | Read | ControlReadTests |
 | `UI/Category preset names` | List named category sets saved on this computer | `categories.presets` | Read | ControlReadTests |
 | `UI/Category preset` | Inspect one saved category set | `categories.preset` | Read | ControlReadTests |
+| `UI/Replace category rules file` | Replace a reviewed .ostrules file | `categories.replace` | Approval | ControlChangeTests |
 | `UI/Approval status` | Check the status of an action | `requests.wait` | Read | ControlReadTests |
 | `UI/Race officials` | Update a jury member or share the jury with all races | `raceinfo.jury` | Change | ControlChangeTests |
 | `UI/Series upgrade` | Back up and upgrade a supported older event | `series.upgrade` | Approval | ControlChangeTests |
@@ -376,6 +379,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `TimingSettingsViewModel.InstallAlgeDriverCommand` | Install ALGE driver | Excluded because software and driver installation belongs to the operator | — | — |
 | `AuditTrailViewModel.DismissFailureCommand` | Dismiss failure notice | Excluded because diagnostics may include private data | — | — |
 | `AuditTrailViewModel.LoadAuditDetailCommand` | Load audit detail | `audit.show` | Read | ControlReadTests |
+| `CompetitorsViewModel.LoadCategoryRulesFileCommand` | Replace event rules with the reviewed .ostrules file | `copy.apply` | Approval | ControlChangeTests |
 | `CompetitorsViewModel.LoadCategoryRulesPresetCommand` | Replace event rules with a named category set | `categories.load` | Approval | ControlChangeTests |
 | `CompetitorsViewModel.LoadDefaultCategoriesCommand` | Load default categories | `categories.defaults` | Approval | ControlChangeTests |
 | `ResultsViewModel.LoadResultsCommand` | Load results | `results.show` | Read | ControlReadTests |
@@ -438,6 +442,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `AuditTrailViewModel.ReviewDebugBundleCommand` | Review debug bundle | Excluded because diagnostics may include private data | — | — |
 | `WindowViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | `backups.configure` | Approval | ControlChangeTests |
 | `CompetitorsViewModel.SaveCategoryRuleCommand` | Save category rule | `categories.save` | Change | ControlChangeTests |
+| `CompetitorsViewModel.SaveCategoryRulesFileCommand` | Save the event's category rules to a new .ostrules file | `categories.export` | Change | ControlChangeTests |
 | `CompetitorsViewModel.SaveCategoryRulesPresetCommand` | Save or replace a named category set | `categories.store` | Approval | ControlChangeTests |
 | `CompetitionsViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
 | `AuditTrailViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |

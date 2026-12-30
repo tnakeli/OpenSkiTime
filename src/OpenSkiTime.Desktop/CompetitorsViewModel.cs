@@ -595,12 +595,79 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         { CategoryPresetName = string.Empty; }
     });
 
-    private string CheckedPresetName()
+    private void EnsureCategorySaved()
     {
         if (Views.Edits.CategoryDirty())
         { throw new DomainValidationException("Save the edited category rule or choose New rule to discard the edit first."); }
+    }
+
+    private string CheckedPresetName()
+    {
+        EnsureCategorySaved();
         return CategoryRulePreset.CleanName(CategoryPresetName);
     }
+
+    private static void CheckRulesFile(string path)
+    {
+        if (!string.Equals(Path.GetExtension(path), CategoryRuleFile.Extension, StringComparison.OrdinalIgnoreCase))
+        { throw new DomainValidationException($"Choose a category rules file ending in {CategoryRuleFile.Extension}."); }
+    }
+
+    [RelayCommand]
+    private Task SaveCategoryRulesFileAsync() => Views.Window.GuardAsync(async () =>
+    {
+        EnsureCategorySaved();
+        var series = await Views.Edits.CheckedDeskAsync();
+        var rules = CategoryRules.Select(x => x.Values).ToArray();
+        var bytes = CategoryRuleFile.Write(rules, series.Values.EndDate.Year);
+        var name = string.IsNullOrWhiteSpace(CategoryPresetName) ? "Category rules" : SeriesViewModel.SafeFileName(CategoryPresetName);
+        var path = await dialogs.ChooseCategoryRulesSaveAsync(name + CategoryRuleFile.Extension);
+        if (path is null) { return; }
+        CheckRulesFile(path);
+        await ExportFile.WriteAsync(path, bytes);
+        Views.Window.RecordDesktopAction("categories.export", series);
+        Views.Window.SetStatus($"Saved {rules.Length} category rules to {Path.GetFileName(path)}.");
+    });
+
+    [RelayCommand]
+    private Task LoadCategoryRulesFileAsync() => Views.Window.GuardAsync(async () =>
+    {
+        EnsureCategorySaved();
+        EnsureDeskClean();
+        await Views.Timing.TimingListeningTask;
+        var series = await Views.Edits.CheckedDeskAsync();
+        var generation = workspace.Session.Generation;
+        var current = CategoryRules.Select(x => x.Values).ToArray();
+        async Task<SeriesCopySource> ReadRulesAsync(string path)
+        {
+            CheckRulesFile(path);
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, useAsync: true);
+            var size = stream.Length;
+            CategoryRuleFile.CheckSize(size);
+            var bytes = new byte[(int)size];
+            await stream.ReadExactlyAsync(bytes);
+            var rules = CategoryRuleFile.Read(bytes, series.Values.EndDate.Year);
+            return new(path, $"{rules.Count} category rules", [], rules);
+        }
+        var preview = new CopyFromViewModel("Replace category rules from file", false, null,
+            () => workspace.ReadOpenCopySourceAsync(), ReadRulesAsync, dialogs.ChooseCategoryRulesOpenAsync,
+            (source, _) => RaceCopy.CategoryRules(source.CategoryRules, current)) { OtherFileLabel = "Choose another file…" };
+        await preview.ChooseOtherFileCommand.ExecuteAsync(null);
+        if (!preview.CanApply)
+        {
+            if (preview.Status.Length > 0) { Views.Window.SetStatus(preview.Status, error: preview.Source is null); }
+            return;
+        }
+        if (!await dialogs.ReviewCategoryRulesAsync(preview) || !preview.CanApply || preview.Source is not { } accepted) { return; }
+        EnsureCategorySaved();
+        EnsureDeskClean();
+        if (workspace.Session.Generation != generation) { throw new SeriesConflictException(); }
+        await workspace.ReplaceCategoryRulesAsync(accepted.CategoryRules, series.Revision, Views.Timing.Command());
+        await LoadCompetitorDeskAsync();
+        NewCategoryRule();
+        CategoryPresetName = Path.GetFileNameWithoutExtension(accepted.FilePath);
+        Views.Window.SetStatus($"Loaded {accepted.CategoryRules.Count} category rules from {Path.GetFileName(accepted.FilePath)}. Categories updated.");
+    });
 
     internal async Task StoreCategoryPresetAsync(CategoryRulePreset current, IReadOnlyList<CategoryRuleValues> rules)
     {

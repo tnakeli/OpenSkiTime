@@ -111,13 +111,12 @@ public static class RaceCopy
     {
         ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(current);
         if (source.SequenceEqual(current)) { return []; }
-        // The position shows the display order, so a reorder alone is visible in the preview too.
-        static string Entry(IReadOnlyList<CategoryRuleValues> rules, string label)
-        {
-            var index = rules.ToList().FindIndex(x => x.Label == label);
-            return index < 0 ? "" : $"{(index + 1).ToString(CultureInfo.InvariantCulture)}. {Rule(rules[index])}";
-        }
-        var labels = source.Select(x => x.Label).Concat(current.Select(x => x.Label)).Distinct(StringComparer.Ordinal);
-        return labels.Select(label => new CopyField(label, Entry(current, label), Entry(source, label), () => { })).ToArray();
+        // Show the saved order too, including a change that keeps the same relative position.
+        static Dictionary<string, string> Entries(IReadOnlyList<CategoryRuleValues> rules) =>
+            rules.ToDictionary(x => x.Label, x => $"{Rule(x)} · Order {x.DisplayOrder.ToString(CultureInfo.InvariantCulture)}", StringComparer.Ordinal);
+        var before = Entries(current);
+        var after = Entries(source);
+        return after.Keys.Union(before.Keys, StringComparer.Ordinal).Select(label =>
+            new CopyField(label, before.GetValueOrDefault(label, ""), after.GetValueOrDefault(label, ""), () => { })).ToArray();
     }
 }
