@@ -23,7 +23,8 @@ public sealed class CategoryRuleFileTests
             Assert.Equal(content, File.ReadAllBytes(file));
             Assert.Equal([file], Directory.GetFiles(root.FullName));
             File.WriteAllText(file + ".lock", "unrelated");
-            Assert.False(CategoryRuleFile.TryReplace(staged, file, expected));
+            File.WriteAllBytes(staged, content);
+            Assert.True(CategoryRuleFile.TryReplace(staged, file, expected));
             Assert.Equal("unrelated", File.ReadAllText(file + ".lock"));
         }
         finally { root.Delete(true); }

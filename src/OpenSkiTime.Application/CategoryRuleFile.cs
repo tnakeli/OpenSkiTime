@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenSkiTime.Domain;
@@ -62,13 +63,17 @@ public static class CategoryRuleFile
         if (size > MaxBytes) { throw new DomainValidationException("A category rules file cannot exceed 1 MiB."); }
     }
 
-    // Both desktop and control clients must hold this lock from the final content check through replacement.
-    // CreateNew avoids opening or deleting an unrelated file at the lock path.
+    // As in FisDispatch.Reserve, the handle exists only while a process holds it. There is no
+    // temporary lock file to remove after a crash. Both desktop and control clients use this name.
     public static IDisposable? TryReserveReplacement(string path)
     {
-        var reservation = path + ".lock";
-        try { return new FileStream(reservation, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); }
-        catch (IOException) when (File.Exists(reservation)) { return null; }
+        var full = Path.GetFullPath(path);
+        var prefix = OperatingSystem.IsWindows() ? @"Global\" : "";
+        var key = Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full);
+        var handle = new Mutex(false, $"{prefix}OpenSkiTime.Rules.{Convert.ToHexString(SHA256.HashData(key))}", out var created);
+        if (created) { return handle; }
+        handle.Dispose();
+        return null;
     }
 
     // A sync client can replace a path even while a checked handle is open for deletion. Move the
