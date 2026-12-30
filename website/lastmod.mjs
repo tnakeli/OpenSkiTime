@@ -8,22 +8,28 @@ export function contentDates(root) {
   const dates = new Map();
   try {
     if (git('rev-parse', '--is-shallow-repository') !== 'false') return dates;
-    const history = git('log', '--format=%cs', '--name-only', '--relative', '--', 'pages', 'faq.mjs', 'tutorials.mjs', 'live-api');
+    const sources = ['pages', 'faq.mjs', 'tutorials.mjs', 'live-api', '../docs/screenshots'];
+    const key = file => file.replace(/^website\//, '');
+    const history = git('log', '--format=%cs', '--name-only', '--no-relative', '--', ...sources);
     let date;
     for (const line of history.split(/\r?\n/)) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(line)) date = line;
-      else if (line && date && !dates.has(line)) dates.set(line, date);
+      else if (line && date && !dates.has(key(line))) dates.set(key(line), date);
     }
     // Local edits do not have a publication date yet.
-    for (const file of git('diff', '--name-only', '--relative', 'HEAD', '--', '.').split(/\r?\n/)) dates.delete(file);
+    for (const file of git('diff', '--name-only', '--no-relative', 'HEAD', '--', ...sources).split(/\r?\n/)) dates.delete(key(file));
     return dates;
   } catch {
     return new Map();
   }
 }
 
-export function pageDate(name, dates, release) {
+export function pageDate(name, dates, release, content = '') {
   const sources = [`pages/${name}.html`];
+  // Only images visible in this page's content count, not the shared social preview.
+  for (const [, file] of content.matchAll(/<img\b[^>]*\bsrc="\/assets\/([^"]+)"/g)) {
+    sources.push(`docs/screenshots/${file}`);
+  }
   const home = name === 'index' || name === 'fi';
   if (home) sources.push('faq.mjs');
   if (name.endsWith('tutorials')) sources.push('tutorials.mjs');

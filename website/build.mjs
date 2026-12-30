@@ -137,7 +137,7 @@ if (asset && !asset.browser_download_url.startsWith(`${repo}/releases/download/$
   throw new Error('Unexpected release asset origin.');
 }
 const dates = contentDates(root);
-const lastmod = name => pageDate(name, dates, release);
+const pageDates = new Map();
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // The download, landing pages and AI guides show the version currently on offer.
 const version = asset ? release.tag_name.slice(1) : null;
@@ -205,7 +205,7 @@ const software = lang => ({
 });
 const subpage = (name, route, title, description, lang) => {
   const articleImage = articleImages[name.replace(/^fi-/, '')];
-  const dateModified = lastmod(name);
+  const dateModified = pageDates.get(name);
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -266,6 +266,7 @@ for (const [name, route, lang, title, description] of pages) {
     const heading = name === 'guide' ? 'Getting started guide' : title;
     guideChapters.push(`## ${heading}\n\nSource: ${url}\n\n${guideText(content, url)}`);
   }
+  pageDates.set(name, pageDate(name, dates, release, content));
   const landing = Object.values(alternates).includes(route);
   const translation = translations.find(x => Object.values(x).includes(route));
   const head = [
@@ -301,7 +302,11 @@ for (const [name, route, lang, title, description] of pages) {
 const expires = new Date(Date.UTC(new Date().getUTCFullYear() + 1, new Date().getUTCMonth(), new Date().getUTCDate()));
 await mkdir(path.join(output, '.well-known'), { recursive: true });
 await writeFile(path.join(output, '.well-known', 'security.txt'), `Contact: ${repo}/security/advisories/new\nContact: mailto:${maintainer.email}\nExpires: ${expires.toISOString().replace('.000Z', 'Z')}\nPolicy: ${repo}/blob/master/SECURITY.md\nPreferred-Languages: en, fi\nCanonical: ${site}/.well-known/security.txt\n`);
-await writeFile(path.join(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter(p => p[0] !== '404').map(([name, route]) => `<url><loc>${site}${route}</loc>${lastmod(name) ? `<lastmod>${lastmod(name)}</lastmod>` : ''}</url>`).join('')}</urlset>\n`);
+const sitemapEntries = pages.filter(p => p[0] !== '404').map(([name, route]) => {
+  const modified = pageDates.get(name);
+  return `<url><loc>${site}${route}</loc>${modified ? `<lastmod>${modified}</lastmod>` : ''}</url>`;
+});
+await writeFile(path.join(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapEntries.join('')}</urlset>\n`);
 // llms-full.txt adds the FAQs, guides and field tests to the release summary.
 const releaseLine = asset
   ? `- Current release: ${release.tag_name}${preview ? ' (development preview)' : ''}; Windows installer: ${asset.browser_download_url}`

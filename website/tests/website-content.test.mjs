@@ -90,6 +90,21 @@ test('the first stable AI release changes the starting guides once in both langu
   }
 });
 
+test('only pages showing a changed screenshot inherit its date', () => {
+  const dates = new Map([
+    ['pages/fis-eet.html', '2026-10-10'], ['pages/fi-fis-eet.html', '2026-11-20'],
+    ['docs/screenshots/eet-start.jpg', '2026-10-09'], ['docs/screenshots/eet-finish.jpg', '2026-12-30']
+  ]);
+  const start = '<img src="/assets/eet-start.jpg">';
+  const finish = '<img width="1920" src="/assets/eet-finish.jpg">';
+  assert.equal(pageDate('fis-eet', dates, null, start), '2026-10-10');
+  for (const page of ['fis-eet', 'fi-fis-eet']) {
+    assert.equal(pageDate(page, dates, null, start + finish), '2026-12-30');
+  }
+  dates.delete('docs/screenshots/eet-finish.jpg');
+  assert.equal(pageDate('fis-eet', dates, null, start + finish), null);
+});
+
 test('content history excludes uncommitted changes and is optional outside a checkout', async () => {
   const temp = await mkdtemp(path.join(tmpdir(), 'ost-sitemap-'));
   const root = path.join(temp, 'website');
@@ -101,8 +116,16 @@ test('content history excludes uncommitted changes and is optional outside a che
     git('init', '--quiet');
     const page = path.join(root, 'pages', 'guide.html');
     await writeFile(page, '<p>Original</p>\n');
-    git('add', 'website/pages/guide.html');
+    const image = path.join(temp, 'docs', 'screenshots', 'guide.jpg');
+    await mkdir(path.dirname(image), { recursive: true });
+    await writeFile(image, 'First');
+    git('add', 'website/pages/guide.html', 'docs/screenshots/guide.jpg');
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Page');
+    assert.equal(pageDate('guide', contentDates(root), null), '2026-10-10');
+    const figure = '<img src="/assets/guide.jpg">';
+    assert.equal(pageDate('guide', contentDates(root), null, figure), '2026-10-10');
+    await writeFile(image, 'Draft');
+    assert.equal(pageDate('guide', contentDates(root), null, figure), null);
     assert.equal(pageDate('guide', contentDates(root), null), '2026-10-10');
     await writeFile(page, '<p>Draft</p>\n');
     assert.equal(pageDate('guide', contentDates(root), null), null);
