@@ -111,35 +111,47 @@ Change automatic backup settings on this computer.
 - `--enabled` (YesNo, optional) Enable or disable automatic backups.
 - `--directory` (Text, optional) An existing absolute local folder separate from the event and application.
 
+## `categories.presets`
+
+List reusable category sets on this computer.
+
+**Read** · `openskitime categories presets`
+
+**Response** · Names of the saved sets. Read categories.preset with the chosen name before copying rules.
+
 ## `categories.preset`
 
-Read the reusable category rules from this computer.
+Read one reusable category set on this computer.
 
 **Read** · `openskitime categories preset`
 
-**Response** · Saved rules in display order, or an empty list if no preset exists.
+**Response** · Saved rules in display order, or an empty list for a new name.
+
+- `--name` (Text, optional) Category set name, up to 80 characters. Omit for Saved rules.
 
 ## `categories.store`
 
-Save this event's age classes as the reusable set on this computer.
+Save this event's age classes under a new name or replace that set on this computer.
 
 **Approval** · `openskitime categories store`
 
 **Response** · Saved revision as a string, or an approval or error with the request ID.
 
 - `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
-- `--basis` (Text, required) Exact basis token from categories.preset in this application instance.
+- `--basis` (Text, required) Exact basis token from categories.preset with the same name in this application instance.
+- `--name` (Text, optional) Category set name, up to 80 characters. Omit for Saved rules.
 
 ## `categories.load`
 
-Replace this event's age classes with the reusable set.
+Replace this event's age classes with one saved set.
 
 **Approval** · `openskitime categories load`
 
 **Response** · Saved revision as a string, or an approval or error with the request ID.
 
 - `--request-id` (Text, required) New UUID per action. Repeat the same ID and arguments only to check the original outcome.
-- `--basis` (Text, required) Exact basis token from categories.preset in this application instance.
+- `--basis` (Text, required) Exact basis token from categories.preset with the same name in this application instance.
+- `--name` (Text, optional) Category set name, up to 80 characters. Omit for Saved rules.
 
 ## `series.edit`
 
@@ -2278,7 +2290,7 @@ Lists the timing report files (XML) saved for a race.
 
 ## `pdf.status`
 
-Lists the PDF reports and whether each is up to date.
+Lists PDF reports and their status. Multi-run Club races have separate Run 1 and overall results.
 
 **Read** · `openskitime pdf status`
 

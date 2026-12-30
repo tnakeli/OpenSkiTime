@@ -14,14 +14,30 @@ internal static class ClassResultsDocument
     // Races with many runs show the total only; the time of every run would not fit the page.
     private const int MaxRunColumns = 4;
 
-    public static void Compose(ColumnDescriptor column, PdfReportData data)
+    // Both rendering and freshness use exactly this scope. Keep the next start list as evidence for
+    // manually entered times. The class result builder reads timing only through the specified run.
+    private static PdfReportSource ResultsSource(PdfReportData data)
     {
         var source = data.Source;
+        if (data.Descriptor.RunNumber is not { } last || source.Competition is not { } race) { return source; }
+        return source with
+        {
+            Competition = race with { Values = race.Values with { RunCount = last } },
+            Information = source.Information is { } info ? info with { Runs = info.Runs.Where(x => x.Number <= last).ToArray() } : null
+        };
+    }
+
+    public static void Compose(ColumnDescriptor column, PdfReportData data)
+    {
+        var source = ResultsSource(data);
         var runCount = source.Competition?.Values.RunCount ?? 1;
-        var showRuns = runCount <= MaxRunColumns;
+        var showRuns = data.Descriptor.RunNumber is null && runCount <= MaxRunColumns;
         if (!ClassResultsBuilder.IsComplete(source))
-        { column.Item().Text("PRELIMINARY - not every run is finished. Current timing results.").Bold(); }
-        if (source.Information is { } information) { RaceInformationBlock(column, information, showRuns); }
+        {
+            column.Item().Text(data.Descriptor.RunNumber is 1 ? "PRELIMINARY - Run 1 is not finished."
+                : "PRELIMINARY - not every run is finished. Current timing results.").Bold();
+        }
+        if (source.Information is { } information) { RaceInformationBlock(column, information, runCount <= MaxRunColumns); }
         var groups = ClassResultsBuilder.Build(source);
         if (groups.Count == 0) { column.Item().Text("No results."); }
         var showCode = ShowCode(data, groups);
@@ -49,9 +65,9 @@ internal static class ClassResultsDocument
     /// <summary>What the report prints below the page header: the jury, the courses and every class with its rows.</summary>
     public static object Content(PdfReportData data)
     {
-        var source = data.Source;
+        var source = ResultsSource(data);
         var runCount = source.Competition?.Values.RunCount ?? 1;
-        var showRuns = runCount <= MaxRunColumns;
+        var showRuns = data.Descriptor.RunNumber is null && runCount <= MaxRunColumns;
         var information = source.Information;
         var groups = ClassResultsBuilder.Build(source);
         var showCode = ShowCode(data, groups);
@@ -60,7 +76,7 @@ internal static class ClassResultsDocument
         {
             Complete = ClassResultsBuilder.IsComplete(source), RunCount = runCount, ShowCode = showCode,
             Jury = information is null ? null : ReportComponents.JuryLines(information),
-            Courses = information is null || !showRuns ? null : CourseRows(information),
+            Courses = information is null || runCount > MaxRunColumns ? null : CourseRows(information),
             Groups = groups.Select(x => new
             {
                 x.Class, Classified = Cells(x.Classified, ranked: true),
@@ -119,7 +135,7 @@ internal static class ClassResultsDocument
             for (var i = 0; i < x.RunTimes.Count; i++)
             { cells.Add(!ranked && i + 1 == x.OutcomeRun && x.Detail.Length > 0 ? x.Detail : x.RunTimes[i]); }
         }
-        cells.Add(ranked ? TimingTime.Format(x.TotalHundredths) : "");
+        cells.Add(ranked ? TimingTime.Format(x.TotalHundredths) : !showRuns && x.RunTimes.Count == 1 ? x.Detail : "");
         return cells.ToArray();
     }
 

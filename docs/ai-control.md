@@ -96,7 +96,9 @@ Read `app.status` in the intended window first. Use its basis with `series.open`
 
 Use `app.navigate` with that window's status basis to show a view. Use `Competitions` to open **Races** and `Competitors` to open **Competitors**. An optional competition selects the race for Results, PDF Factory or Timing Report. Use `StartLists` with a competition and run to display a list, or `RunInput` with a later run to show its input. Settings opens on Backups. Choose TimingDevices explicitly to open the signal monitor. A view change is blocked while a competitor is on course, a dialog is active or the operator is editing. Read the status again after the operator has finished.
 
-Read `backups.settings` before using `backups.configure`. Choose an existing local folder separate from the event file. Read `categories.preset` before copying a set of age classes. `categories.store` saves the event's rules for reuse on this computer. `categories.load` replaces the event's rules with that set. Check the direction of the copy before approving it.
+Read `backups.settings` before using `backups.configure`. Choose an existing local folder separate from the event file.
+
+Use `categories.presets` to list the saved sets of age classes on this computer. Read `categories.preset` with the chosen or new `name`, then use that name and basis with `categories.store` to save the event's rules or `categories.load` to replace the event's rules. Omitting the name selects **Saved rules**, including the set from earlier versions. Check the set name and direction of the copy before approving. With pseudonyms on, review the names and rules in OpenSkiTime.
 
 Use absolute local paths outside the application, settings and automatic backup directories. Choose a new name for each event or portable backup. Switching files drains capture under the same rules as leaving Timing. An agent cannot respond to a dialog or discard pending edits. If SQLite still has unsaved pages beside the file, open it in the desktop application first.
 
@@ -188,7 +190,7 @@ Finish any title edits or removal confirmations in PDF Factory before changing r
 
 Read `pdf.status` for the event or include a competition for its reports too. Use the same scope and a fresh basis for each change. Preview margins, competitor codes and an optional letterhead with `pdf.preview` and save them with `pdf.profile`. Use `background=remove` to restore the default layout. A preview, `pdf.forerunners`, `pdf.eet` and `pdf.eet-draft` all need a new local file. Print a draft with the inputs and basis from `timing.eet-preview`. For an assigned replacement time use `timing.state` and specify the list, bib and position.
 
-Use the report ID with `pdf.generate`. For Generate All, work through reports with `canGenerate` true and no `generateAllSkipReason`. Each file has its own request and outcome. For existing files use `pdf.regenerate`. By default the operator reviews the path and the hash of the previous file. A changed file invalidates the approval. If the result is `incomplete`, repeat the original request unchanged. The application can register the exact output it rendered without writing the file again. If it cannot, check the file and `pdf.status` with the operator.
+Use the report ID with `pdf.generate`. In a multi-run Club race, **Results - Run 1** and **Results** have separate IDs, files and Live selections. For Generate All, work through reports with `canGenerate` true and no `generateAllSkipReason`. Each file has its own request and outcome. For existing files use `pdf.regenerate`. By default the operator reviews the path and the hash of the previous file. A changed file invalidates the approval. If the result is `incomplete`, repeat the original request unchanged. The application can register the exact output it rendered without writing the file again. If it cannot, check the file and `pdf.status` with the operator.
 
 Use `pdf.add` to embed a custom PDF for the whole event or one competition. Read its report ID before renaming, replacing or removing it. Replacing the content clears the Live selection. Use `live.publish` to select a document for Local and Cloud and `live.withdraw` to retract it. A selected report is offered again when regenerated. Review the title and scope of an embedded document before publication. Renaming a selected document also asks for approval by default.
 
@@ -205,7 +207,8 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/Window` | Inspect the open series, active targets and capture status | `app.status` | Read | ControlReadTests |
 | `UI/Lookup results` | Inspect completed lookups without contacting an online service | `lookups.show` | Read | ControlReadTests |
 | `UI/Automatic backup preferences` | Inspect the saved backup folder and whether backups are enabled | `backups.settings` | Read | ControlReadTests |
-| `UI/Category preset` | Inspect the saved local category rules | `categories.preset` | Read | ControlReadTests |
+| `UI/Category preset names` | List named category sets saved on this computer | `categories.presets` | Read | ControlReadTests |
+| `UI/Category preset` | Inspect one saved category set | `categories.preset` | Read | ControlReadTests |
 | `UI/Approval status` | Check the status of an action | `requests.wait` | Read | ControlReadTests |
 | `UI/Race officials` | Update a jury member or share the jury with all races | `raceinfo.jury` | Change | ControlChangeTests |
 | `UI/Series upgrade` | Back up and upgrade a supported older event | `series.upgrade` | Approval | ControlChangeTests |
@@ -240,7 +243,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `UI/Delivery history` | Check result files and submission status | `results.files` | Read | ControlReadTests |
 | `UI/Report readiness` | Check missing evidence | `report.missing` | Read | ControlReadTests |
 | `UI/Report history` | Check timing report files and submission status | `report.files` | Read | ControlReadTests |
-| `UI/PDF Factory` | Check saved document status | `pdf.status` | Read | ControlReadTests |
+| `UI/PDF Factory` | Check saved document status, including Run 1 and overall Club results | `pdf.status` | Read | ControlReadTests |
 | `UI/Live control panel` | Inspect channels and links | `live.status` | Read | ControlReadTests |
 | `UI/Announcements dialog` | Read earlier announcements | `announcements.list` | Read | ControlReadTests |
 | `UI/Race copy preview` | Review field changes before copying settings | `copy.preview` | Read | ControlReadTests |
@@ -373,7 +376,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `TimingSettingsViewModel.InstallAlgeDriverCommand` | Install ALGE driver | Excluded because software and driver installation belongs to the operator | — | — |
 | `AuditTrailViewModel.DismissFailureCommand` | Dismiss failure notice | Excluded because diagnostics may include private data | — | — |
 | `AuditTrailViewModel.LoadAuditDetailCommand` | Load audit detail | `audit.show` | Read | ControlReadTests |
-| `CompetitorsViewModel.LoadCategoryRulesPresetCommand` | Load category rules preset | `categories.load` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.LoadCategoryRulesPresetCommand` | Replace event rules with a named category set | `categories.load` | Approval | ControlChangeTests |
 | `CompetitorsViewModel.LoadDefaultCategoriesCommand` | Load default categories | `categories.defaults` | Approval | ControlChangeTests |
 | `ResultsViewModel.LoadResultsCommand` | Load results | `results.show` | Read | ControlReadTests |
 | `TimingReportViewModel.LoadTimingReportCommand` | Load timing report | `report.show` | Read | ControlReadTests |
@@ -435,7 +438,7 @@ For each action, give its catalogue name, risk and test or the reason for its ex
 | `AuditTrailViewModel.ReviewDebugBundleCommand` | Review debug bundle | Excluded because diagnostics may include private data | — | — |
 | `WindowViewModel.SaveAutomaticBackupSettingsCommand` | Save automatic backup settings | `backups.configure` | Approval | ControlChangeTests |
 | `CompetitorsViewModel.SaveCategoryRuleCommand` | Save category rule | `categories.save` | Change | ControlChangeTests |
-| `CompetitorsViewModel.SaveCategoryRulesPresetCommand` | Save category rules preset | `categories.store` | Approval | ControlChangeTests |
+| `CompetitorsViewModel.SaveCategoryRulesPresetCommand` | Save or replace a named category set | `categories.store` | Approval | ControlChangeTests |
 | `CompetitionsViewModel.SaveCompetitionCommand` | Save competition | `competitions.save` | Change | ControlChangeTests |
 | `AuditTrailViewModel.SaveDebugBundleCommand` | Save debug bundle | Excluded because diagnostics may include private data | — | — |
 | `TimingViewModel.SaveEetCommand` | Save EET | `timing.eet` | Change | ControlChangeTests |
