@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- New illustrated guides in English and Finnish cover [TIMY3 USB setup](https://openskiti.me/guide/alge-timy3-usb/), [EET for a missing finish](https://openskiti.me/guide/fis-eet/) and the [FIS timing report](https://openskiti.me/guide/fis-timing-report/). The [Finnish download](https://openskiti.me/fi/lataa/) and [getting-started guide](https://openskiti.me/fi/opas/) cover installation, club start lists and timing practice. The website also clarifies driver installation, FIS submissions and parallel testing.
+- Live timing settings now direct organizers to their own server operator for Cloud publishing access. Local viewing on the race computer works without a key.
+
 ## [0.8.1] - 2026-12-30
 
 This version uses live protocol 2. It keeps the same `.ost` format as 0.8.0 (version 6).

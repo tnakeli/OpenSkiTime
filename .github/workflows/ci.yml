@@ -62,8 +62,15 @@ jobs:
       - run: node --test scripts/tests/*.test.mjs
       - run: node --test website/tests/*.test.mjs
       - run: npm ci --ignore-scripts --prefix website/quality
-      - name: Audit mobile and desktop accessibility and SEO
-        run: node website/quality/check.mjs
+      - name: Audit every indexable page on mobile and desktop
+        env:
+          OPENSKITIME_RELEASE_FILE: ${{ runner.temp }}/website-release.json
+          OPENSKITIME_WEBSITE_DIST: ${{ runner.temp }}/website-audit
+        run: |
+          node website/tests/release-fixture.mjs > "$OPENSKITIME_RELEASE_FILE"
+          node website/build.mjs
+          node website/check.mjs
+          node website/quality/check.mjs --all
   live-api:
     name: Live API
     runs-on: ubuntu-24.04

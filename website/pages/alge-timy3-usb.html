@@ -1,0 +1,49 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">Equipment guide · OpenSkiTime 0.8.0</p>
+  <h1>How to connect ALGE TIMY3 to Windows 11 via USB</h1>
+  <p>Set the TIMY3 to <strong>PC Timer</strong>, connect it by USB and select <strong>Timy 2/3 · USB</strong> in Settings → Timing devices. Test the start gate and finish photocell separately. The same setup works with TIMY2, offline and without a COM port.</p>
+</section>
+<section class="shell guide-layout section task-guide">
+  <nav class="guide-nav" aria-label="TIMY3 setup">
+    <a href="#driver">01 · Install the driver</a>
+    <a href="#roles">02 · Assign channels</a>
+    <a href="#signals">03 · Test the signals</a>
+    <a href="#missing">Missing impulse</a>
+    {{#recording:settings}}<a href="/tutorials/#settings">Settings video →</a>{{/recording}}
+  </nav>
+  <div class="prose">
+    <article id="driver">
+      <h2>1. Install the driver if needed</h2>
+      <p><a href="/download/">Install OpenSkiTime for Windows 11 x64</a> under your own account. The application needs no administrator rights. The package includes ALGE-TIMING’s USB library and driver installer.</p>
+      <p>Connect the clock in PC Timer mode. Open <strong>Settings → Timing devices</strong> and select the Timy USB source for the role you want to test. If <strong>Install ALGE driver</strong> appears, run it and approve the Windows administrator prompt. Check that the warning clears.</p>
+    </article>
+    <article id="roles">
+      <h2>2. Match the channels to the wiring</h2>
+      <p>Use a practice event. Check the device date and operator. For one Timy on both inputs, set up <strong>Primary timing</strong> as follows.</p>
+      <ol>
+        <li>For <strong>Start</strong>, choose <strong>Timy 2/3 · USB</strong>. Select the clock and the channel wired to the start gate, for example C0.</li>
+        <li>For <strong>Finish</strong>, keep <strong>Same as Start</strong> selected and choose the photocell’s channel, for example C1. The connection is shared. The channels must differ.</li>
+        <li>For an independent backup clock, choose <strong>Add B Clock</strong>. With several Timys, select each one by serial number and check the connections again.</li>
+      </ol>
+      <figure>
+        <a href="/assets/timy-usb.jpg"><img src="/assets/timy-usb.jpg" width="1920" height="1080" alt="Timing devices with Timy USB on Start channel 0 and Finish channel 1 using the same clock" loading="lazy"></a>
+        <figcaption><b>Before the first impulse</b><span>The tutorial shows the two roles. Version 0.8.0 also lists connected clocks by serial number.</span></figcaption>
+      </figure>
+    </article>
+    <article id="signals">
+      <h2>3. Test the start and finish separately</h2>
+      <p>Stay in <strong>Timing devices</strong>. Open the gate and check the latest time beside C0 in <strong>Signal</strong>. Break the finish beam and check C1. The dot marks the channel assigned to each role. These checks do not record race times.</p>
+      <p>Now open <strong>Timing</strong> for a practice run with a <a href="/guide/#start-list">saved start list</a>. Check the run and release HOLD for START and FINISH. Repeat both triggers for one fictional bib. Keep Timing open during capture.</p>
+      <p class="check-result"><strong>Success</strong> means both timestamps belong to the same bib and a run time appears in Ranking.</p>
+    </article>
+    <article id="missing">
+      <h2>What if an impulse is missing?</h2>
+      <ul>
+        <li><strong>No clock listed.</strong> Check the USB data cable, PC Timer mode and Windows Device Manager. Choose <strong>Refresh</strong> and verify the serial number.</li>
+        <li><strong>Only one signal.</strong> Compare the clock’s printed channel with the cable and channel selected for that role. Trigger it again.</li>
+        <li><strong>An unassigned time.</strong> Check Timestamps, the selected run and HOLD. HOLD prevents automatic assignment while Timing still records impulses. Review the original before making any correction.</li>
+      </ul>
+      <p>The 0.8.0 software checks used simulated input. Rehearse on your own hardware and <a href="/field-tests/">keep the main timing system running alongside OpenSkiTime</a>. If A really missed the finish, <a href="/guide/fis-eet/">check the B clock and calculate EET</a>.</p>
+    </article>
+  </div>
+</section>

@@ -7,31 +7,37 @@ Key facts:
 - Category: alpine ski race timing software / ski racing results software
 - Platform: Windows 11 (x64); built with .NET 10 and Avalonia
 - Price and license: free, MIT license, source code on GitHub
-- Timing input: ALGE Timy (USB), ALGE MT1 (serial) and ALGE Results sources; optional B timing and hand-timing evidence
-- FIS: points-list lookup, start list draw, race points and FIS penalty calculation, TD-approved FIS XML results and timing report; results and timing reports sent to FIS from the application
-- Live results: self-hosted live timing server or the hosted live.openskiti.me service
+- Timing input: ALGE TIMY2 and TIMY3 over USB in PC Timer mode, ALGE MT1 over a USB or serial COM port, ALGE Results online and an offline simulator. The Windows package includes the Timy USB driver installer and library. Only installing a missing driver requires administrator approval.
+- FIS: points-list lookup, start list draw, race points and FIS penalty calculation, TD-approved FIS results XML and a separate timing report. Normal submission sends each XML file to FIS for processing and storage. Test mode sends the file to FIS for validation without storage.
+- Live results: Local shows unofficial results on the race computer. For online results, organizers provide the server and publisher key and share the race link. Hosting costs may apply.
 {{#ai}}- AI control (0.8.0 and later) is optional and off by default. The CLI and local MCP server connect to the running desktop. Reading and changing race data require separate access. A cloud assistant needs internet access and may process personal data. While a competitor is on course, only the operator can leave Timing, stop capture or change runs.
 {{/ai}}{{release}}
-- Status: ready to be tested at real races as a B system; the race-day workflows are complete and tested on the test bench with simulated timing. During the 2026/27 season it runs next to the main timing at FIS and club races; not yet for use as the only timing system
-- Languages: user interface and documentation in English; Finnish overview page available
+- [Race formats](https://openskiti.me/#race-formats): club races allow class-based start blocks and 1–99 runs. The standard FIS draw covers two-run SL/GS and single-run DH/SG. Special FIS Cup draws, snow seed and parallel races are unsupported.
+- Status: OpenSkiTime ran as system B alongside main timing at Levi and Pyhätunturi in December 2026. Keep the main timing system running throughout the 2026/27 season.
+- Languages: English desktop interface. The overview, download, getting-started guide, task guides and tutorials are available in English and Finnish.
 - Maintainer: Teemu Niemi (GitHub @tnakeli, tniemi@gmail.com)
 
 ## Website
 
 - [Home](https://openskiti.me/): features, integrations and FAQ
 - [Suomeksi](https://openskiti.me/fi/): Finnish overview and FAQ
-- [Download](https://openskiti.me/download/): Windows installer, requirements and release notes
-- [Getting started](https://openskiti.me/guide/): preparing, timing and publishing a first race
-{{#ai}}- [AI control](https://openskiti.me/ai/) and [Tekoäly ajanottajan apuna](https://openskiti.me/fi/tekoaly/) explain how the timing engine works without AI, with examples of optional help preparing races, combining entry lists and checking results. Both guides cover setup, approvals and audit history. [OpenSkiTime AI](https://github.com/tnakeli/openskitime-ai) provides skills and client packages for Codex, Claude Code and Claude Desktop.
+- [Download](https://openskiti.me/download/) · [Lataa Windowsille](https://openskiti.me/fi/lataa/): Windows installer, requirements and release notes
+- [Parallel testing in 2026/27](https://openskiti.me/field-tests/): scope, evidence and limitations
+- [TIMY3 USB setup](https://openskiti.me/guide/alge-timy3-usb/) · [Suomeksi](https://openskiti.me/fi/opas/alge-timy3-usb/)
+- [EET for a missing finish](https://openskiti.me/guide/fis-eet/) · [Suomeksi](https://openskiti.me/fi/opas/fis-eet/)
+- [FIS timing report](https://openskiti.me/guide/fis-timing-report/) · [Suomeksi](https://openskiti.me/fi/opas/fis-ajanottoraportti/)
+- [Getting started](https://openskiti.me/guide/) · [Aloitusopas](https://openskiti.me/fi/opas/): preparing, timing and publishing a first race
+{{#ai}}- [OpenSkiTime AI setup with CLI or MCP](https://openskiti.me/ai/) and [OpenSkiTime AI suomeksi](https://openskiti.me/fi/tekoaly/) explain how the timing engine works without AI, with examples of optional help preparing races, combining entry lists and checking results. Both guides cover setup, approvals and audit history. [OpenSkiTime AI](https://github.com/tnakeli/openskitime-ai) provides skills and client packages for Codex, Claude Code and Claude Desktop.
 {{/ai}}- [Tutorial videos](https://openskiti.me/tutorials/): narrated videos of setting up a FIS event, timing, fixing timing errors and training with the simulator ([in Finnish](https://openskiti.me/fi/opetusvideot/))
 - [Live API](https://openskiti.me/live-api/): reading published races in real time (HTTP and SignalR), with OpenAPI, JSON Schema and JavaScript, .NET and Java example readers; [everything in one text file](https://openskiti.me/live-api/live-api.txt)
 - [Privacy](https://openskiti.me/privacy/): local race data and optional online integrations
 - [Code signing policy](https://openskiti.me/code-signing/): how releases are built, approved and signed
-- [Full text](https://openskiti.me/llms-full.txt): this overview with the FAQ and the getting-started guide in one file
+- [Full text](https://openskiti.me/llms-full.txt): this overview with the FAQ, getting-started guide, English and Finnish task guides and field tests
 
 ## Video
 
 - [Demo video on YouTube](https://www.youtube.com/watch?v=5m10JrVdtv0): a complete two-run FIS slalom with 100 synthetic athletes, from entries to live results, FIS XML and PDF reports (2:31, silent, English captions)
+- [Editing competitors on YouTube](https://www.youtube.com/watch?v=IBvZwUvbqHo): paste entries from a spreadsheet, review changes, undo edits and prepare entry-list PDFs (2:48, silent, English interface)
 - [Live timing video on YouTube](https://www.youtube.com/watch?v=W4O_gWhQhyM): the live timing control panel and the live race page with AI race radio commenting in Finnish (1:00, with sound, English captions). The race radio is inspired by Lassi's [AI radio hosts for live event commentary](https://wapice.com/insights/ai-radio-hosts-live-event-commentary/).
 
 ## Source and documentation

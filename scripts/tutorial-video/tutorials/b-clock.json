@@ -181,7 +181,7 @@
   "youtube": {
     "fi": {
       "title": "B-kello ja EET-laskenta | OpenSkiTime",
-      "description": "B-kellon eli varajärjestelmän käyttöönotto ja FISin EET-laskenta (Equivalent Electronic Time) OpenSkiTimessa.\n\nTämän videon jälkeen osaat:\n- lisätä B-kellon ajanottolaitteiden asetuksiin\n- seurata B-kellon tilaa ja vertailla A- ja B-aikoja\n- laskea korvaavan ajan, kun A-järjestelmältä puuttuu aika\n- tallentaa EET-laskelman ja tehdä siitä PDF-pöytäkirjan\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "description": "B-kellon eli varajärjestelmän käyttöönotto ja FISin EET-laskenta (Equivalent Electronic Time) OpenSkiTimessa.\n\nTämän videon jälkeen osaat:\n- lisätä B-kellon ajanottolaitteiden asetuksiin\n- seurata B-kellon tilaa ja vertailla A- ja B-aikoja\n- laskea korvaavan ajan, kun A-järjestelmältä puuttuu aika\n- tallentaa EET-laskelman ja tehdä siitä PDF-pöytäkirjan\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nEET-esimerkki: https://openskiti.me/fi/opas/fis-eet/\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alppihiihto",
@@ -196,8 +196,8 @@
       ]
     },
     "en": {
-      "title": "B clock and EET calculation | OpenSkiTime",
-      "description": "Setting up the B clock, the backup timing system, and calculating the FIS EET (Equivalent Electronic Time) in OpenSkiTime.\n\nAfter this video you can:\n- add a B clock in the timing device settings\n- follow the B clock status and compare A and B times\n- calculate a replacement time when system A misses a time\n- save the EET calculation and make a PDF of it\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "title": "B clock and EET for a missing finish | OpenSkiTime",
+      "description": "Setting up the B clock, the backup timing system, and calculating the FIS EET (Equivalent Electronic Time) in OpenSkiTime.\n\nAfter this video you can:\n- add a B clock in the timing device settings\n- follow the B clock status and compare A and B times\n- calculate a replacement time when system A misses a time\n- save the EET calculation and make a PDF of it\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nEET example: https://openskiti.me/guide/fis-eet/\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alpine skiing",

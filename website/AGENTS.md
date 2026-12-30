@@ -25,10 +25,10 @@ node website/build.mjs
 node website/check.mjs
 node --test scripts/tests/*.test.mjs website/tests/*.test.mjs
 npm ci --ignore-scripts --prefix website/quality
-node website/quality/check.mjs
+node website/quality/check.mjs --all
 ```
 
-The Website job in Checks audits the English and Finnish home pages, guide and download from the local build in mobile and desktop modes. The audit honors OPENSKITIME_WEBSITE_DIST and blocks requests outside the local origin. The locked Lighthouse version runs automated accessibility checks including axe. Require all automated accessibility criteria to pass, including visible text in accessible names, a 100% accessibility score and at least 95% SEO on each page. An audit error or unexpected redirect fails the check. Fix failed criteria in the source. Review performance manually because shared runner speed varies. These audits cannot verify keyboard order, translation quality, alternative text meaning or real search visibility. Review those separately and check the changed pages in both languages and sizes. Exercise preview, missing-release and stable-release cases when changing version gates.
+The Website job in Checks audits all sitemap routes on mobile and desktop using an isolated build with synthetic stable release metadata. The audit honors OPENSKITIME_WEBSITE_DIST and blocks requests outside the local origin. The locked Lighthouse version runs automated accessibility checks including axe. Require all automated accessibility criteria to pass, including visible text in accessible names, a 100% accessibility score and at least 95% SEO on each page. An audit error or unexpected redirect fails the check. Fix failed criteria in the source. Review performance manually because shared runner speed varies. These audits cannot verify keyboard order, translation quality, alternative text meaning or real search visibility. Review those separately and check the changed pages in both languages and sizes. Exercise preview, missing-release and stable-release cases when changing version gates.
 
 ## Publishing and monitoring
 

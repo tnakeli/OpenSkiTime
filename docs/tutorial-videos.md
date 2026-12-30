@@ -101,6 +101,8 @@ pronunciation. It is **not** reliable for names, numbers and small text (tested 
 
 ### Publishing
 
+Keep each language’s tutorial index link in its `youtube.description`. For Settings, B clock and Timing report, include the illustrated guide in that language too. After publication, record the watch page’s ID, timestamp and duration in [the website catalogue](../website/tutorials.mjs). An edited script changes future upload metadata. Use the [channel update procedure](social-media.md#updating-published-tutorials) for existing recordings.
+
 `publish.py` uploads a composed video as private with the script's `youtube` entry (title, description with what the viewer
 learns, tags), the language, the altered or synthetic content label (AI voice and music) and the SRT as subtitles. It saves
 the video ID and the SHA-256 of the uploaded file in `<video>.youtube.json` next to the video, so running it again only
@@ -154,7 +156,7 @@ python -X utf8 scripts/tutorial-video/publish.py fis-event --language fi --outpu
 | `timing-report` | The FIS timing report of a timed race: equipment and officials, runs, replacement times, synchronization, system B and hand times, certification, XML, sending to FIS and test mode |
 | `race-reports` | Results, penalty, race information (jury, gates, start time), FIS XML, and PDF Factory with its background and Generate All |
 | `b-clock` | Adding a simulated B Clock, its warning limits and status, A and B times side by side (Show B), a missing System A finish, and the EET calculation with its references, correction, reason and PDF |
-| `live-timing` | The live timing control panel: Local for the announcer, Cloud for the audience on live.openskiti.me (started, shared and deleted), FIS Live Timing settings (not started), all channels at the same time |
+| `live-timing` | The live timing control panel: Local for the announcer, Cloud for the audience on the project’s demo server (started, shared and deleted), FIS Live Timing settings (not started), all channels at the same time |
 | `live-page` | The live page in a browser during a simulated race: top bar, course banner, intermediate and sector times, a finish, search filters, favorites and race statistics |
 | `full-race` | The demonstration of a complete FIS slalom with 100 racers: entries from Excel, the draw, both runs in fast motion, a missing System A time and its EET, a disqualification, the live page, results, penalty, timing report and PDF documents |
 
@@ -189,7 +191,7 @@ times differ from A by less than the warning limits. Leaving the Timing view sta
 session only, so the tutorial adds the B Clock before the race and stays in Timing. The Edit result dialog is taller than the
 screen; the tutorial sizes it to end 80 px above the bottom edge, because a click there reaches an auto-hidden taskbar
 and opens the Windows notification centre. `live-timing` publishes the fictional
-race on the hosted Cloud service with the saved publisher key and deletes the session before the recording ends, also
+race on the maintainer’s own Cloud instance with the saved publisher key and deletes the session before the recording ends, also
 after a failed step; it never starts FIS Live Timing, because a fictional race must not reach FIS. The hosted service
 sleeps when idle, so the tutorial waits for its `/health` before recording; otherwise the public address appears seconds
 after the narration names it. The last step closes the control panel. `live-page` opens the

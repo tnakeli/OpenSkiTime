@@ -1,8 +1,8 @@
 // OpenSkiTime Live API reader for Node.js 22 or later. MIT license. https://openskiti.me/live-api/
 //
 //   npm install @microsoft/signalr@10
-//   node live-reader.mjs                                        lists the races published now
-//   node live-reader.mjs https://live.openskiti.me <sessionId>  follows one race
+//   node live-reader.mjs                                        lists races on the local server
+//   node live-reader.mjs http://localhost:5078 <sessionId>  follows one race
 import { pathToFileURL } from 'node:url';
 
 /** The state of one race, kept up to date from the messages of the server. */
@@ -151,9 +151,9 @@ function describe(change) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [server = 'https://live.openskiti.me', sessionId] = process.argv.slice(2);
+  const [server = 'http://localhost:5078', sessionId] = process.argv.slice(2);
   if (!sessionId) {
-    // The hosted service sleeps between races: the first answer can take a couple of minutes.
+    // Allow extra time if the organizer’s server sleeps between races.
     const response = await fetch(`${server}/api/sessions`, { signal: AbortSignal.timeout(120000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const races = await response.json();

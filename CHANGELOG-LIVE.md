@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- The live server asks crawlers to skip all paths and marks responses as non-indexable. Spectators can still follow links from the organizer.
+
 ## [0.12.2] - 2026-12-15
 
 Live protocol: 2

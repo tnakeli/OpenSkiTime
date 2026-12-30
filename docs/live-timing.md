@@ -1,6 +1,6 @@
 # Live timing
 
-OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Standalone Local and Standalone Cloud. Local and Cloud run exactly the same .NET 10 ASP.NET Core server. The hosted Cloud service is `https://live.openskiti.me`; see [website and releases](website-and-releases.md).
+OpenSkiTime supplies three independent downstream channels: FIS Live Timing, Standalone Local and Standalone Cloud. Local and Cloud run exactly the same .NET 10 ASP.NET Core server. Cloud publishing requires a server provided by the organizer or its chosen operator. The maintainer’s instance is reserved for project use.
 
 ## Publishing from local tools
 
@@ -24,7 +24,7 @@ The control panel uses the OpenSkiTime navy and blue palette with separate publi
 
 Closing the panel window only hides it: every running channel keeps publishing, and **Live timing…** in Timing shows the panel again. Use **Stop** on a channel to stop publishing. Opening another race in Timing keeps live timing on as well: running Local and Cloud channels switch to the new race by themselves. Each race is published in its own session with its own race link: Local restarts on the same address, whose front page lists the new race, and Cloud resumes the race's own session when it has one. Share the front page, or the new race link, for the new race. FIS Live Timing is an official feed and never moves to another codex on its own: a running FIS channel stops with the race change, and the panel says so until you press **Start** on the FIS card for the new race. A channel you stopped stays stopped. Closing or switching the event series, or closing OpenSkiTime, ends the panel and stops its publishers and local server. Ending only `OpenSkiTime.LiveTiming.ControlPanel.exe` in Windows Task Manager also stops the whole live timing process tree. Authoritative timing capture continues in OpenSkiTime. After such an end, open the panel again and press Start to resume. Cloud can reuse its retained valid session; a new panel has a new Local server and creates a new Local URL. A forced exit does not send a public pause message. Use Stop when the public session should explicitly show Paused. The executable can also be opened directly, but it needs the timing application's button to establish a race connection.
 
-Set the race's time zone (Windows or IANA ID, e.g. `Europe/Helsinki`), endpoints and FIS transport/password. Defaults are local `http://localhost:5078`, FIS TCP `livedata.fis-ski.com:1550` and HTTPS `https://livedata.fis-ski.com/al/`. The cloud default `https://live.openskiti.me` is the hosted service and needs a publisher key; use a local cloud simulation URL for development.
+Set the race's time zone (Windows or IANA ID, e.g. `Europe/Helsinki`), endpoints and FIS transport/password. Defaults are local `http://localhost:5078`, FIS TCP `livedata.fis-ski.com:1550` and HTTPS `https://livedata.fis-ski.com/al/`. Replace the default Cloud address with your operator’s server address and save its publisher key. Use a local cloud simulation URL for development.
 
 | Control | Behavior |
 |---|---|

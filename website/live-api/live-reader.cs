@@ -3,17 +3,17 @@
 // OpenSkiTime Live API reader for .NET 10 or later. MIT license. https://openskiti.me/live-api/
 // Save this file in a folder of its own.
 //
-//   dotnet run live-reader.cs                                           lists the races published now
-//   dotnet run live-reader.cs -- https://live.openskiti.me <sessionId>  follows one race
+//   dotnet run live-reader.cs                                           lists races on the local server
+//   dotnet run live-reader.cs -- http://localhost:5078 <sessionId>  follows one race
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.SignalR.Client;
 
 Console.OutputEncoding = new UTF8Encoding(false);
-var server = args.Length > 0 ? args[0] : "https://live.openskiti.me";
+var server = args.Length > 0 ? args[0] : "http://localhost:5078";
 if (args.Length < 2)
 {
-    // The hosted service sleeps between races: the first answer can take a couple of minutes.
+    // Allow extra time if the organizer’s server sleeps between races.
     using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
     var races = await http.GetFromJsonAsync<Race[]>($"{server}/api/sessions") ?? [];
     if (races.Length == 0) { Console.WriteLine("No race is published now."); }

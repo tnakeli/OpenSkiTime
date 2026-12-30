@@ -103,8 +103,8 @@
   ],
   "youtube": {
     "fi": {
-      "title": "Asetukset | OpenSkiTime",
-      "description": "OpenSkiTimen asetukset: API-avaimet, ajanottolaitteet, ajanottoraportin oletukset ja live timing.\n\nTämän videon jälkeen osaat:\n- tallentaa FISin ja regs.fissi.fi-palvelun avaimet turvallisesti\n- valita ajanottolaitteen ja kanavat lähtöön, maaliin ja väliaikoihin\n- lisätä väliajan ja valinnaisen B-kellon\n- tallentaa ajanottoraportin laitteet ja toimitsijat oletuksiksi\n- asettaa live timingin julkaisuavaimen\n\nVideossa on keksitty harjoituskilpailu.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "title": "ALGE-laitteiden, B-kellon ja live-ajanoton asetukset | OpenSkiTime",
+      "description": "OpenSkiTimen asetukset: API-avaimet, ajanottolaitteet, ajanottoraportin oletukset ja live timing.\n\nTämän videon jälkeen osaat:\n- tallentaa FISin ja regs.fissi.fi-palvelun avaimet turvallisesti\n- valita ajanottolaitteen ja kanavat lähtöön, maaliin ja väliaikoihin\n- lisätä väliajan ja valinnaisen B-kellon\n- tallentaa ajanottoraportin laitteet ja toimitsijat oletuksiksi\n- asettaa live timingin julkaisuavaimen\n\nVideossa on keksitty harjoituskilpailu.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nTIMY3:n USB-kytkentä: https://openskiti.me/fi/opas/alge-timy3-usb/\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alppihiihto",
@@ -118,8 +118,8 @@
       ]
     },
     "en": {
-      "title": "Settings | OpenSkiTime",
-      "description": "The settings of OpenSkiTime: API keys, timing devices, timing report defaults and live timing.\n\nAfter this video you can:\n- save the FIS and regs.fissi.fi keys safely\n- choose the timing device and channels for the start, finish and intermediates\n- add an intermediate and an optional B Clock\n- save the equipment and officials of the timing report as defaults\n- set the publisher key of live timing\n\nThe video uses an invented training race.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "title": "ALGE timing devices, B clock and live timing settings | OpenSkiTime",
+      "description": "The settings of OpenSkiTime: API keys, timing devices, timing report defaults and live timing.\n\nAfter this video you can:\n- save the FIS and regs.fissi.fi keys safely\n- choose the timing device and channels for the start, finish and intermediates\n- add an intermediate and an optional B Clock\n- save the equipment and officials of the timing report as defaults\n- set the publisher key of live timing\n\nThe video uses an invented training race.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTIMY3 USB setup: https://openskiti.me/guide/alge-timy3-usb/\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alpine skiing",

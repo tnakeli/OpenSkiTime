@@ -9,7 +9,6 @@
   },
   "externalDocs": { "url": "https://openskiti.me/live-api/" },
   "servers": [
-    { "url": "https://live.openskiti.me", "description": "Hosted service" },
     { "url": "http://localhost:5078", "description": "Local live timing on the race computer (default address)" }
   ],
   "security": [],

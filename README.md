@@ -6,6 +6,10 @@
 
 OpenSkiTime is a desktop race-office application for alpine skiing. It brings registration, start lists, timing and result preparation into one compact workspace. Built with .NET 10 and Avalonia, it runs locally on Windows and keeps each event series in a portable `.ost` file. Local race operation works offline; FIS lookups and online publishing are optional.
 
+[Download for Windows](https://openskiti.me/download/) · [Get started](https://openskiti.me/guide/) · [Tutorials](https://openskiti.me/tutorials/) · [AI setup](https://openskiti.me/ai/)
+
+**For the 2026/27 season, test OpenSkiTime alongside the main timing system. Keep independent timing in place.** See [what has been tested](https://openskiti.me/field-tests/).
+
 ![Race control showing the start order, athletes on course, timestamps and ranking](docs/screenshots/overview.png)
 
 *All screenshots show fictional athletes, generated points data and simulated timing. They do not show a real race or an official FIS list.*
@@ -114,7 +118,7 @@ Referee forms use their own FIS layout, fixed margins and no organizer backgroun
 
 OpenSkiTime has adapters for ALGE Timy 2/3 native USB, MT1 USB/serial and the ALGE Results service. A simulator and ASCII replay are available for practice. Devices are chosen in Settings; timing is received while the Timing view is open, independently of optional online work.
 
-**Live timing** offers FIS TCP/HTTPS for FIS races and a standalone browser view for every race. Local publishing works offline; Cloud publishing uses the same server and can run alongside FIS. A Cloud server accepts new races only from publishers holding a key issued by its operator; save it in Settings → Live timing. You can run your own server, or contact the [maintainer](#maintainer) for a key to use the hosted `live.openskiti.me`. The server's front page lists every race it is publishing. Viewers can search and filter racers by name, club or nation, and star favorite racers, whose results across all published races then appear on the front page; favorites stay in the viewer's own browser. The race page shows how many people are watching. The timing view shows all three statuses and provides Start, Stop, Refresh and session deletion controls. An optional **race radio** can add short Finnish AI commentary for Local and Cloud viewers, with your own provider accounts and a spending limit; it is off by default and never affects timing. See [race radio](docs/race-radio.md). Other services can read published races in real time with the [Live API](https://openskiti.me/live-api/). See [live timing setup and operation](docs/live-timing.md) and [cloud server deployment](docs/live-timing-cloud-deployment.md).
+**Live timing** offers FIS TCP/HTTPS for FIS races and a standalone browser view for every race. Local publishing works offline; Cloud publishing uses the same server and can run alongside FIS. A Cloud server accepts new races only from publishers holding a key issued by its operator; save it in Settings → Live timing. Run your own server or use one provided by your organizer. The maintainer’s instance is reserved for project use. The server's front page lists every race it is publishing. Viewers can search and filter racers by name, club or nation, and star favorite racers, whose results across all published races then appear on the front page; favorites stay in the viewer's own browser. The race page shows how many people are watching. The timing view shows all three statuses and provides Start, Stop, Refresh and session deletion controls. An optional **race radio** can add short Finnish AI commentary for Local and Cloud viewers, with your own provider accounts and a spending limit; it is off by default and never affects timing. See [race radio](docs/race-radio.md). Other services can read published races in real time with the [Live API](https://openskiti.me/live-api/). See [live timing setup and operation](docs/live-timing.md) and [cloud server deployment](docs/live-timing-cloud-deployment.md).
 
 ![Live timing browser view with fictional athletes, intermediate times and unofficial rankings](docs/screenshots/10-live-timing.png)
 
@@ -124,7 +128,7 @@ Settings → About shows the software version (Semantic Versioning) and the impl
 
 The application needs nothing else: the Windows installer includes the .NET runtime, installs for the current user without administrator rights and works offline. Timing devices need the following, once per race computer:
 
-- **ALGE Timy 2 / Timy 3 over USB:** the Windows installer and portable package include ALGE's Timy USB driver setup and USB library, with ALGE's permission. When a timing role uses Timy USB and the driver is not installed yet, **Settings → Timing** shows **Install ALGE driver**: press it and accept the Windows administrator prompt. Connect the Timy and set it to **PC Timer** mode; timing starts receiving by itself. USB timing works offline. A newer ALGE library copied to `%LOCALAPPDATA%\OpenSkiTime\timy-usb` is used instead of the included one.
+- **ALGE Timy 2 / Timy 3 over USB:** the Windows installer and portable package include ALGE's Timy USB driver setup and USB library, with ALGE's permission. When a timing role uses Timy USB and the driver is not installed yet, **Settings → Timing devices** shows **Install ALGE driver**: press it and accept the Windows administrator prompt. Set the Timy to **PC Timer**, [test both channels](https://openskiti.me/guide/alge-timy3-usb/) and open Timing on a practice run to record impulses. USB timing works offline. A newer ALGE library copied to `%LOCALAPPDATA%\OpenSkiTime\timy-usb` is used instead of the included one.
 - **ALGE MT1 over USB or serial:** the MT1 appears as a COM port. If Windows shows no COM port for it, install the device's USB driver from ALGE.
 - **ALGE Results (cloud):** an ALGE Results account with the Timekeeper role and an internet connection; nothing to install.
 - **Simulator:** nothing to install.
@@ -133,9 +137,9 @@ Details: [ALGE timing devices](docs/timing.md#alge-timy-2--timy-3-native-usb--wi
 
 ## Current scope
 
-**OpenSkiTime is ready to be tested at real races as a B system. The race-day workflows are complete and have been tested on the test bench with simulated timing. During the 2026/27 season it runs next to the main timing at FIS and club races; do not use it as the only timing system yet.**
+Use the simulator to rehearse the full workflow. At a race, use OpenSkiTime only as a B system alongside the main timing.
 
-OpenSkiTime is in pre-release development. FIS races use the standard FIS draw for two-run SL/GS and single-run DH/SG. Club races use a flexible start order (see [Start orders for Club races](docs/non-fis-start-orders.md)); special FIS Cup, snow-seed and parallel formats are not supported. Operation with physical timing devices at real races is verified during the 2026/27 season, with OpenSkiTime as the B system.
+OpenSkiTime is in pre-release development. FIS races use the standard FIS draw for two-run SL/GS and single-run DH/SG. Club races use a flexible start order (see [Start orders for Club races](docs/non-fis-start-orders.md)); special FIS Cup, snow-seed and parallel formats are not supported. OpenSkiTime ran as system B at the first Finnish field tests in Levi and Pyhätunturi in December 2026.
 
 Series files from 0.3.0 and later are supported. When a later version changes the file format, it upgrades a file on opening after saving a backup copy next to it. Files of a newer version and earlier development formats are rejected without modification. Keep backups.
 

@@ -17,6 +17,27 @@ public sealed class LiveProcessTests;
 public sealed class StandaloneE2ETests
 {
     [Fact]
+    public async Task LiveServerDiscouragesCrawlingAndIndexingWithoutCachingRaceData()
+    {
+        await using var server = new ServerProcess();
+        await server.Start();
+        using var http = new HttpClient { BaseAddress = new(server.Endpoint), Timeout = TimeSpan.FromSeconds(5) };
+        using var robots = await http.GetAsync("/robots.txt");
+        robots.EnsureSuccessStatusCode();
+        Assert.Equal("text/plain", robots.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("User-agent: *\nDisallow: /", (await robots.Content.ReadAsStringAsync()).ReplaceLineEndings("\n").Trim());
+        Assert.Equal(TimeSpan.FromDays(1), robots.Headers.CacheControl?.MaxAge);
+
+        foreach (var route in new[] { "/", "/api/sessions", "/missing" })
+        {
+            using var response = await http.GetAsync(route);
+            Assert.Equal(route == "/missing" ? HttpStatusCode.NotFound : HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("noindex, nofollow", Assert.Single(response.Headers.GetValues("X-Robots-Tag")));
+            Assert.True(response.Headers.CacheControl?.NoStore);
+        }
+    }
+
+    [Fact]
     public async Task CloudWorkerPublishesOnlyVerifiedReceiptBytesAndSynchronizesUncheck()
     {
         await using var server = new ServerProcess(); await server.Start();

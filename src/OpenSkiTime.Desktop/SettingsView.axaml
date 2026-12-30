@@ -200,7 +200,7 @@
         </StackPanel>
        </local:FormRow>
        <TextBlock Name="LivePublisherKeyStatusText" Text="{Binding LivePublisherKeyStatus}" TextWrapping="Wrap" Classes="supportingText"/>
-       <TextBlock Text="The key is saved per server in this Windows account's credential store, never in the event file. To publish on live.openskiti.me, contact the OpenSkiTime maintainer for a key. You can also run your own live timing server." TextWrapping="Wrap" Classes="supportingText"/>
+       <TextBlock Text="The key is saved per server in this Windows account's credential store, never in the event file. For Cloud, enter the address and key from your server operator. You can also run your own live timing server." TextWrapping="Wrap" Classes="supportingText"/>
       </StackPanel>
      </Border>
      <Border Classes="card">

@@ -71,6 +71,7 @@ app.Use(async (context, next) =>
 app.Use(async (context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
+    context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers[LiveProtocol.Header] = LiveProtocol.Version.ToString(CultureInfo.InvariantCulture);
@@ -88,8 +89,8 @@ app.Use(async (context, next) =>
 });
 app.UseRateLimiter();
 app.UseDefaultFiles();
-// The bundled flag font and the page icons never change within a release; viewers' browsers may keep them for a day. Everything else stays no-store.
-string[] cacheableFiles = ["favicon.ico", "favicon.svg", "apple-touch-icon.png"];
+// Cache static resources and the crawl policy for a day. Race data stays no-store.
+string[] cacheableFiles = ["favicon.ico", "favicon.svg", "apple-touch-icon.png", "robots.txt"];
 app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = file =>
 {
     if (file.File.Name.EndsWith(".woff2", StringComparison.OrdinalIgnoreCase) || cacheableFiles.Contains(file.File.Name, StringComparer.OrdinalIgnoreCase))

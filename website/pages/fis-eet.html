@@ -1,0 +1,45 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">Timing guide · OpenSkiTime 0.8.0</p>
+  <h1>How to calculate EET when system A misses a finish</h1>
+  <p>To obtain the equivalent electronic time (EET), subtract the rounded mean of the reference finish differences (B − A) from the skier’s B finish. In OpenSkiTime, use <strong>Timing → Edit result → EET</strong>. Check the paired times of day before saving.</p>
+</section>
+<section class="shell guide-layout section task-guide">
+  <nav class="guide-nav" aria-label="EET calculation">
+    <a href="#evidence">01 · Check the finish</a>
+    <a href="#example">02 · Work through bib 12</a>
+    <a href="#pdf">03 · Save the calculation</a>
+    {{#recording:b-clock}}<a href="/tutorials/#b-clock">B clock and EET video →</a>{{/recording}}
+  </nav>
+  <div class="prose">
+    <article id="evidence">
+      <h2>1. Check what each clock recorded</h2>
+      <p>For practice, use simulated timing and <strong>Settings → Timing devices → Add B Clock</strong> before the run. In Timing, choose <strong>B times</strong>. At a race, keep the independent systems and original timing records available.</p>
+      <p>In this exercise bib 12 has an A start but no A finish. First look for an unassigned finish in Timestamps. Confirm the bib, run and B finish against the original records. Resolve any ambiguity before using the time.</p>
+      <figure>
+        <a href="/assets/eet-start.jpg"><img src="/assets/eet-start.jpg" width="1920" height="1032" alt="Bib 12 is still on course with a system A start of 19:08:15.0000000 and a blank finish" loading="lazy"></a>
+        <figcaption><b>Simulated run</b><span>B times opens the comparison below the ranking. The dash in Finish needs investigation.</span></figcaption>
+      </figure>
+    </article>
+    <article id="example">
+      <h2>2. Check the calculation for bib 12</h2>
+      <p>Open <strong>Edit result</strong>, enter 12, then choose <strong>EET → Finish → System B</strong>. Check the proposed backup time or enter the verified reading. Never use an uncorrected B finish with an A start.</p>
+      <p>Use finish times from the same clock pair. Take the nearest ten eligible racers who started before bib 12. If needed, complete the set with following starters. Review each exclusion and record the reason. If fewer than ten pairs are available, review the shortfall with the technical delegate (TD).</p>
+      <figure>
+        <a href="/assets/eet-finish.jpg"><img src="/assets/eet-finish.jpg" width="1920" height="1032" alt="EET tab with ten reference pairs, a B finish of 19:08:25.7438000 and a positive correction of 0.0030300 seconds" loading="lazy"></a>
+        <figcaption><b>Ten reference pairs</b><span>For bib 11, B recorded 19:07:40.8125000 and A recorded 19:07:40.8100000. The difference is +0.0025000 s.</span></figcaption>
+      </figure>
+      <ol class="calculation">
+        <li><strong>Find the correction.</strong> The ten differences (B − A) total +0.0303000 s. Divide by 10. OpenSkiTime rounds the mean to the number of decimal places in the least precise system A reference time, with a minimum of three. Here all A times have seven decimal places, so the correction is <b>+0.0030300 s</b>.</li>
+        <li><strong>Correct the finish.</strong> 19:08:25.7438000 − 0.0030300 s = <b>19:08:25.7407700</b> on the A clock.</li>
+        <li><strong>Check the run time.</strong> Subtract the A start of 19:08:15.0000000. The difference is 10.7407700 s. Truncate to hundredths only now to obtain <b>0:10.74</b>.</li>
+      </ol>
+      <p>See <a href="https://assets.fis-ski.com/f/252177/x/7e6bba2b44/timing_booklet_alpine_para_alpine.pdf#page=32">FIS Timing Booklet Alpine, Para Alpine 2.67, section 14</a> for the EET procedure and <a href="https://www.fis-ski.com/inside-fis/document-library/timing-data">FIS Timing &amp; Data</a> for current editions.</p>
+    </article>
+    <article id="pdf">
+      <h2>3. Save the replacement and its PDF</h2>
+      <p>Check the operator, choose the reason under <strong>Why A missed</strong> and select <strong>Save EET time</strong>. Reopen the saved calculation and choose <strong>Save PDF…</strong> for the chief of timing and TD to sign. A PDF made before saving is a draft.</p>
+      <p class="check-result"><strong>Check the result.</strong> Bib 12 has a marked replacement and a time of 0:10.74. The calculation remains in the history. Check the source and reason in the <a href="/guide/fis-timing-report/">timing report</a>.</p>
+      <p>Software checks for 0.8.0 used synthetic data. <a href="/field-tests/">Keep independent race timing in operation</a>.</p>
+    </article>
+  </div>
+</section>

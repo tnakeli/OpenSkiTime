@@ -4,21 +4,13 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { release, sha } from './release-fixture.mjs';
 
 const website = fileURLToPath(new URL('..', import.meta.url));
-const sha = 'ab'.repeat(32);
-
-// Synthetic release metadata in the shape of the GitHub release API; every test builds into its own temporary folder.
-function release({ tag = 'v1.2.3', prerelease = false, ...change } = {}) {
-  const name = `OpenSkiTime-${tag.slice(1)}-win-x64-setup.exe`;
-  const asset = { name, size: 123456789, digest: `sha256:${sha}`, browser_download_url: `https://github.com/tnakeli/OpenSkiTime/releases/download/${tag}/${name}`, ...change };
-  for (const key of Object.keys(asset)) if (asset[key] === undefined) delete asset[key];
-  return { tag_name: tag, prerelease, draft: false, published_at: '2026-01-02T03:04:05Z', body: 'Synthetic', assets: [asset] };
-}
 const preview = change => release({ tag: 'v1.3.0-preview.1', prerelease: true, ...change });
 
-async function run(script, dist, releaseData) {
+async function run(script, dist, releaseData, nodeArgs = []) {
   const env = { ...process.env, OPENSKITIME_WEBSITE_DIST: dist };
   delete env.OPENSKITIME_RELEASE_FILE;
   if (releaseData) {
@@ -27,7 +19,7 @@ async function run(script, dist, releaseData) {
     env.OPENSKITIME_RELEASE_FILE = file;
   }
   try {
-    execFileSync(process.execPath, [path.join(website, script)], { env, stdio: 'pipe' });
+    execFileSync(process.execPath, [...nodeArgs, path.join(website, script)], { env, stdio: 'pipe' });
     return { ok: true, output: '' };
   } catch (error) {
     return { ok: false, output: `${error.stderr}${error.stdout}` };
@@ -64,6 +56,61 @@ test('AI guides follow the stable installer, including when reusing an output di
     assert.equal(await exists(path.join(dist, 'ai', 'index.html')), visible);
     assert.equal(await exists(path.join(dist, 'fi', 'tekoaly', 'index.html')), visible);
     assert.equal((await readFile(path.join(dist, 'llms-full.txt'), 'utf8')).includes('openskitime-ai'), visible);
+  }
+}));
+
+test('a missing recording removes only its language’s links and preserves the written guide', () => scratch(async dist => {
+  const fixture = path.join(path.dirname(dist), 'unpublished.mjs');
+  await writeFile(fixture, `import { tutorialGroups } from ${JSON.stringify(new URL('../tutorials.mjs', import.meta.url).href)};
+    tutorialGroups.flatMap(g => g.items).find(t => t.key === 'settings').fi.id = null;`);
+  for (const script of ['build.mjs', 'check.mjs']) {
+    const result = await run(script, dist, release(), ['--import', pathToFileURL(fixture).href]);
+    assert(result.ok, result.output);
+  }
+  const page = route => readFile(path.join(dist, route, 'index.html'), 'utf8');
+  assert(!(await page('fi/opas/alge-timy3-usb')).includes('/fi/opetusvideot/#settings'));
+  assert(!(await page('fi/opetusvideot')).includes('/fi/opas/alge-timy3-usb/'));
+  assert((await page('fi/opas')).includes('/fi/opas/alge-timy3-usb/'));
+  assert((await page('guide/alge-timy3-usb')).includes('/tutorials/#settings'));
+}));
+
+test('the checker rejects broken text links, omitted setup instructions and wrong video metadata', () => scratch(async dist => {
+  const data = release({ tag: 'v0.8.0' });
+  assert((await run('build.mjs', dist, data)).ok);
+  for (const [file, before, after, error] of [
+    ['llms-full.txt', '](https://openskiti.me/guide/#install)', '](#install)', 'Missing absolute guide link'],
+    ['llms-full.txt', '](https://openskiti.me/guide/#start-list)', '](https://openskiti.me/guide/#absent)', 'Missing anchor'],
+    ['llms-full.txt', 'the Timekeeper role', 'removed', 'Missing or misordered device'],
+    ['fi/opetusvideot/index.html', '2026-11-30T22:05:52+02:00', '2026-11-26T09:24:19+02:00', '2026-11-30T22:05:52+02:00'],
+    ['guide/index.html', '2026-10-25T11:33:14+02:00', '2026-10-25', '2026-10-25T11:33:14+02:00'],
+    ['fi/index.html', '"inLanguage":"en"', '"inLanguage":"fi"', 'English application'],
+    ['fi/opas/index.html', 'href="/fi/lataa/"', 'href="/download/"', 'Wrong navigation target'],
+    ['fi/lataa/index.html', 'href="https://github.com/tnakeli/OpenSkiTime/releases/download/v0.8.0/', 'href="https://example.invalid/', 'Wrong installer'],
+    ['index.html', 'href="/guide/#start-list"', 'href="https://live.openskiti.me/"', 'Do not direct visitors'],
+    ['fi/opas/index.html', 'property="og:type" content="article"', 'property="og:type" content="website"', 'og:type']
+  ]) {
+    const target = path.join(dist, file);
+    const original = await readFile(target, 'utf8');
+    assert(original.includes(before), before);
+    await writeFile(target, original.replace(before, after));
+    const result = await run('check.mjs', dist, data);
+    assert(!result.ok && result.output.includes(error), `${file} must reject the change to ${before}: ${result.output}`);
+    await writeFile(target, original);
+  }
+}));
+
+test('the Finnish download follows missing, preview, unsigned and signed releases', () => scratch(async dist => {
+  for (const [data, expected, absent] of [
+    [null, 'href="/fi/opas/#from-source"', 'win-x64-setup.exe'],
+    [preview(), 'Esikatseluversio', 'Lataa 1.2.3 Windowsille'],
+    [{ ...release(), body: '**Unsigned build:**' }, 'ei ole allekirjoitettu', 'on allekirjoittanut'],
+    [release(), 'Lataa 1.2.3 Windowsille', 'Esikatseluversio']
+  ]) {
+    assert((await run('build.mjs', dist, data)).ok);
+    const html = await readFile(path.join(dist, 'fi/lataa/index.html'), 'utf8');
+    assert(html.includes(expected));
+    assert(!html.includes(absent));
+    if (data) assert(html.includes(`href="${data.assets[0].browser_download_url}"`));
   }
 }));
 
