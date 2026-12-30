@@ -288,8 +288,8 @@ public static class ReportCatalog
             if (race.Values.RunCount > 1)
             {
                 // Manually entered Run 1 results are stored on the Run 2 start list.
-                var first = source.Runs.Any(x => x.List.Plan.RunNumber == 1 && TimingReplay.HasSourceTiming(x.Source, x.Timing)
-                    || x.List.Plan.RunNumber == 2 && x.List.Plan.SourceResults.Count > 0);
+                var first = source.Runs.Any(x => x.List.Plan.RunNumber == 1
+                    && (TimingReplay.HasSourceTiming(x.Source, x.Timing) || ClassResultsBuilder.SavedResults(source, x).Count > 0));
                 var laterStarted = source.Runs.Any(x => x.List.Plan.RunNumber > 1
                     && (x.List.StartedAt is not null || TimingReplay.HasSourceTiming(x.Source, x.Timing)));
                 Add(PdfReportType.ClassResults, "Results - Run 1", 1, first ? null : "Record Run 1 timing first.",

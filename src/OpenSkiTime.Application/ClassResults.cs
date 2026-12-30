@@ -33,7 +33,7 @@ public static class ClassResultsBuilder
 {
     // A field with no timing of its own can use results entered for its next draw, even when
     // another field in the same race was timed on a device.
-    private static IReadOnlyList<RunFinish> SavedResults(PdfReportSource source, RunReportData run)
+    internal static IReadOnlyList<RunFinish> SavedResults(PdfReportSource source, RunReportData run)
     {
         var next = source.Runs.FirstOrDefault(x => x.List.Plan.SourceListId == run.List.Id
             && x.List.Plan.RunNumber == run.List.Plan.RunNumber + 1 && x.List.Plan.Gender == run.List.Plan.Gender);

@@ -150,6 +150,14 @@ public sealed class ReportFreshnessTests
         var text = await PrintFirstRunAsync(race);
         Assert.DoesNotContain("PRELIMINARY", text, StringComparison.Ordinal);
         Assert.Contains("0:55.01", text, StringComparison.Ordinal);
+
+        // A saved result linked to a different list cannot enable printing or overwrite an earlier PDF.
+        var source = await race.SourceAsync();
+        var second = source.Runs.Single(x => x.List.Plan.RunNumber == 2);
+        var unrelated = second with { List = second.List with { Plan = second.List.Plan with { SourceListId = Guid.Empty } } };
+        var stale = source with { Runs = [source.Runs.Single(x => x.List.Plan.RunNumber == 1), unrelated] };
+        var report = ReportCatalog.GetAvailableReports(stale).Single(x => x.Type == PdfReportType.ClassResults && x.RunNumber == 1);
+        Assert.False(report.CanGenerate);
     }
 
     [Fact]
