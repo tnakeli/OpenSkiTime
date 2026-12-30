@@ -190,10 +190,14 @@ for (const route of [...routes, '/404.html']) {
 for (const [en, fi, key] of tasks) {
   assert((await readRoute('/guide/')).includes(`href="${en}"`));
   assert((await readRoute('/fi/opas/')).includes(`href="${fi}"`));
-  for (const [route, home, index] of [[en, '/', '/tutorials/'], [fi, '/fi/', '/fi/opetusvideot/']]) {
+  const recording = tutorialGroups.flatMap(group => group.items).find(item => item.key === key);
+  for (const [lang, route, home, index] of [['en', en, '/', '/tutorials/'], ['fi', fi, '/fi/', '/fi/opetusvideot/']]) {
     const task = await readRoute(route);
-    assert(task.includes('0.8.0') && task.includes('<figure>') && task.includes(`href="${index}#${key}"`), `Incomplete guide ${route}`);
-    for (const source of [home, index]) assert((await readRoute(source)).includes(`href="${route}"`), `${source} should link to ${route}`);
+    assert(task.includes('0.8.0') && task.includes('<figure>'), `Incomplete guide ${route}`);
+    assert((await readRoute(home)).includes(`href="${route}"`), `${home} should link to ${route}`);
+    const available = Boolean(recording[lang].id);
+    assert.equal(task.includes(`href="${index}#${key}"`), available, `Wrong recording link in ${route}`);
+    assert.equal((await readRoute(index)).includes(`href="${route}"`), available, `Wrong link to ${route} in ${index}`);
   }
 }
 // The version on offer is visible in the download card and the landing-page download buttons.

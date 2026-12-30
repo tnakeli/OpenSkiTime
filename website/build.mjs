@@ -260,6 +260,8 @@ for (const [name, route, lang, title, description] of pages) {
   const t = text[lang];
   const content = releaseContent(await readFile(path.join(root, 'pages', `${name}.html`), 'utf8')).replace('{{download}}', download(lang)).replace('{{faq}}', faqHtml(lang)).replace('{{video}}', videoHtml(lang)).replace('{{liveVideo}}', liveVideoHtml(lang)).replace('{{editingVideo}}', editingVideoHtml(lang)).replace('{{tutorials}}', tutorialsHtml(lang))
     .replaceAll('{{version}}', version ? ' ' + escape(version) : '')
+    .replace(/\{\{#recording:([\w-]+)\}\}([\s\S]*?)\{\{\/recording\}\}/g, (_, key, link) =>
+      published(lang).some(group => group.items.some(item => item.key === key)) ? link : '')
     .replace(/\{\{example:([\w.-]+)\}\}/g, (_, file) => example(file));
   if (name === 'guide' || name === 'field-tests' || route.startsWith('/guide/') || route.startsWith('/fi/opas/')) {
     const url = site + route;

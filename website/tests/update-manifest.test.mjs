@@ -4,13 +4,13 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { release, sha } from './release-fixture.mjs';
 
 const website = fileURLToPath(new URL('..', import.meta.url));
 const preview = change => release({ tag: 'v1.3.0-preview.1', prerelease: true, ...change });
 
-async function run(script, dist, releaseData) {
+async function run(script, dist, releaseData, nodeArgs = []) {
   const env = { ...process.env, OPENSKITIME_WEBSITE_DIST: dist };
   delete env.OPENSKITIME_RELEASE_FILE;
   if (releaseData) {
@@ -19,7 +19,7 @@ async function run(script, dist, releaseData) {
     env.OPENSKITIME_RELEASE_FILE = file;
   }
   try {
-    execFileSync(process.execPath, [path.join(website, script)], { env, stdio: 'pipe' });
+    execFileSync(process.execPath, [...nodeArgs, path.join(website, script)], { env, stdio: 'pipe' });
     return { ok: true, output: '' };
   } catch (error) {
     return { ok: false, output: `${error.stderr}${error.stdout}` };
@@ -57,6 +57,21 @@ test('AI guides follow the stable installer, including when reusing an output di
     assert.equal(await exists(path.join(dist, 'fi', 'tekoaly', 'index.html')), visible);
     assert.equal((await readFile(path.join(dist, 'llms-full.txt'), 'utf8')).includes('openskitime-ai'), visible);
   }
+}));
+
+test('a missing recording removes only its language’s links and preserves the written guide', () => scratch(async dist => {
+  const fixture = path.join(path.dirname(dist), 'unpublished.mjs');
+  await writeFile(fixture, `import { tutorialGroups } from ${JSON.stringify(new URL('../tutorials.mjs', import.meta.url).href)};
+    tutorialGroups.flatMap(g => g.items).find(t => t.key === 'settings').fi.id = null;`);
+  for (const script of ['build.mjs', 'check.mjs']) {
+    const result = await run(script, dist, release(), ['--import', pathToFileURL(fixture).href]);
+    assert(result.ok, result.output);
+  }
+  const page = route => readFile(path.join(dist, route, 'index.html'), 'utf8');
+  assert(!(await page('fi/opas/alge-timy3-usb')).includes('/fi/opetusvideot/#settings'));
+  assert(!(await page('fi/opetusvideot')).includes('/fi/opas/alge-timy3-usb/'));
+  assert((await page('fi/opas')).includes('/fi/opas/alge-timy3-usb/'));
+  assert((await page('guide/alge-timy3-usb')).includes('/tutorials/#settings'));
 }));
 
 test('the checker rejects broken text links, omitted setup instructions and wrong video metadata', () => scratch(async dist => {

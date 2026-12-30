@@ -35,9 +35,8 @@ export function pageDate(name, dates, release, content = '') {
   if (name.endsWith('tutorials')) sources.push('tutorials.mjs');
   if (name === 'live-api') sources.push('live-api/live-reader.mjs', 'live-api/live-reader.cs', 'live-api/LiveReader.java');
   const changes = sources.map(file => dates.get(file));
-  // The getting-started guides gained one optional paragraph when v0.8.0
-  // shipped. Later installers do not change that text or show a new version.
-  if ((name === 'guide' || name === 'fi-guide') && offersAiControl(release)) {
+  // These pages gained their AI sections with v0.8.0. Later installers do not change the text.
+  if (['guide', 'fi-guide', 'tutorials', 'fi-tutorials', 'privacy'].includes(name) && offersAiControl(release)) {
     changes.push('2026-12-29');
   }
   if (release && (home || name === 'download' || name === 'fi-download' || name === 'ai' || name === 'fi-ai')) {
