@@ -18,8 +18,24 @@ public static class CategoryRuleFile
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,
         RespectNullableAnnotations = true,
-        Converters = { new JsonStringEnumConverter<Gender>(allowIntegerValues: false) }
+        Converters = { new GenderNameConverter() }
     };
+
+    // Enum parsing accepts comma-separated combinations even for non-flags enums.
+    private sealed class GenderNameConverter : JsonConverter<Gender>
+    {
+        public override Gender Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => reader.TokenType == JsonTokenType.String ? reader.GetString() switch
+            {
+                nameof(Gender.Female) => Gender.Female,
+                nameof(Gender.Male) => Gender.Male,
+                nameof(Gender.Other) => Gender.Other,
+                _ => throw new JsonException()
+            } : throw new JsonException();
+
+        public override void Write(Utf8JsonWriter writer, Gender value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value.ToString());
+    }
 
     public static byte[] Write(IReadOnlyList<CategoryRuleValues> rules, int eventYear)
     {

@@ -613,6 +613,16 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         { throw new DomainValidationException($"Choose a category rules file ending in {CategoryRuleFile.Extension}."); }
     }
 
+    private static async Task<byte[]> ReadRulesBytesAsync(string path)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, useAsync: true);
+        var size = stream.Length;
+        CategoryRuleFile.CheckSize(size);
+        var bytes = new byte[(int)size];
+        await stream.ReadExactlyAsync(bytes);
+        return bytes;
+    }
+
     [RelayCommand]
     private Task SaveCategoryRulesFileAsync() => Views.Window.GuardAsync(async () =>
     {
@@ -624,7 +634,9 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         var path = await dialogs.ChooseCategoryRulesSaveAsync(name + CategoryRuleFile.Extension);
         if (path is null) { return; }
         CheckRulesFile(path);
-        await ExportFile.WriteAsync(path, bytes);
+        var previous = File.Exists(path) ? await ReadRulesBytesAsync(path) : null;
+        if (previous is not null && !await dialogs.ConfirmReplaceCategoryRulesFileAsync(Path.GetFileName(path))) { return; }
+        await ExportFile.WriteReviewedAsync(path, bytes, previous);
         Views.Window.RecordDesktopAction("categories.export", series);
         Views.Window.SetStatus($"Saved {rules.Length} category rules to {Path.GetFileName(path)}.");
     });
@@ -641,11 +653,7 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         async Task<SeriesCopySource> ReadRulesAsync(string path)
         {
             CheckRulesFile(path);
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, useAsync: true);
-            var size = stream.Length;
-            CategoryRuleFile.CheckSize(size);
-            var bytes = new byte[(int)size];
-            await stream.ReadExactlyAsync(bytes);
+            var bytes = await ReadRulesBytesAsync(path);
             var rules = CategoryRuleFile.Read(bytes, series.Values.EndDate.Year);
             return new(path, $"{rules.Count} category rules", [], rules);
         }

@@ -21,6 +21,16 @@ public sealed class ExportFileTests : IDisposable
     }
 
     [Fact]
+    public async Task ANewExportCannotReplaceAFileThatAppearedAfterChoosingTheName()
+    {
+        var path = Path.Combine(_folder, "Club.ostrules");
+        await File.WriteAllTextAsync(path, "another window");
+        await Assert.ThrowsAsync<IOException>(() => ExportFile.WriteReviewedAsync(path, "new"u8.ToArray(), previous: null));
+        Assert.Equal("another window", await File.ReadAllTextAsync(path));
+        Assert.Equal([path], Directory.GetFiles(_folder));
+    }
+
+    [Fact]
     public async Task AFailedReplacementLeavesTheDestinationAndNoTemporaryFile()
     {
         // The destination cannot be replaced (here: a folder of that name), as when it is locked or protected.

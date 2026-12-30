@@ -22,6 +22,7 @@ public interface IFileDialogs
     Task<bool> ConfirmRedrawAsync() => Task.FromResult(true);
     Task<bool> ConfirmRedrawBlockAsync() => Task.FromResult(true);
     Task<bool> ConfirmReplaceCategoryPresetAsync(string name) => Task.FromResult(false);
+    Task<bool> ConfirmReplaceCategoryRulesFileAsync(string name) => Task.FromResult(false);
     Task<string?> ChooseCategoryRulesSaveAsync(string suggestedName) => Task.FromResult<string?>(null);
     Task<string?> ChooseCategoryRulesOpenAsync() => Task.FromResult<string?>(null);
     Task<bool> ReviewCategoryRulesAsync(CopyFromViewModel preview) => Task.FromResult(false);
@@ -108,11 +109,16 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
     private static readonly FilePickerFileType s_rulesType = new("OpenSkiTime category rules")
     { Patterns = ["*" + CategoryRuleFile.Extension] };
 
+    public Task<bool> ConfirmReplaceCategoryRulesFileAsync(string name)
+        => ConfirmAsync("Replace category rules file", $"Replace '{name}' with the current event's rules?",
+            "Replace", "Cancel");
+
     public async Task<string?> ChooseCategoryRulesSaveAsync(string suggestedName)
     {
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Save category rules", SuggestedFileName = suggestedName, ShowOverwritePrompt = true,
+            // Confirm the specific file contents after the picker returns.
+            Title = "Save category rules", SuggestedFileName = suggestedName, ShowOverwritePrompt = false,
             DefaultExtension = CategoryRuleFile.Extension[1..], FileTypeChoices = [s_rulesType]
         });
         return file is null ? null : file.TryGetLocalPath() ?? throw new IOException("Choose a local file.");

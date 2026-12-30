@@ -27,6 +27,8 @@ public sealed class CategoryRuleFileTests
     [InlineData("""{"Version":1,"Rules":[null]}""")]
     [InlineData("""{"Version":1,"Rules":[{"Label":"Open","BirthYearMin":2000,"BirthYearMax":2010,"DisplayOrder":0}]}""")]
     [InlineData("""{"Version":1,"Rules":[{"Label":"Open","BirthYearMin":2000,"BirthYearMax":2010,"Gender":0,"DisplayOrder":0}]}""")]
+    [InlineData("""{"Version":1,"Rules":[{"Label":"Open","BirthYearMin":2000,"BirthYearMax":2010,"Gender":"Female, Male","DisplayOrder":0}]}""")]
+    [InlineData("""{"Version":1,"Rules":[{"Label":"Open","BirthYearMin":2000,"BirthYearMax":2010,"Gender":"1","DisplayOrder":0}]}""")]
     [InlineData("""{"Version":1,"Rules":[{"Label":"Open","Label":"Other","BirthYearMin":2000,"BirthYearMax":2010,"Gender":null,"DisplayOrder":0}]}""")]
     [InlineData("""{"Version":2,"Rules":[{"Label":"Open","BirthYearMin":2000,"BirthYearMax":2010,"Gender":null,"DisplayOrder":0}]}""")]
     public void DamagedOrIncompatibleFilesCannotClearOrBroadenRules(string json)

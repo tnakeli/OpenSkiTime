@@ -51,6 +51,22 @@ public partial class DesktopWorkflowTests
                 await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
                 Assert.True(vm.Window.IsError);
                 dialogs.ExportPath = file;
+                await File.WriteAllTextAsync(file, "previous");
+                await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null); // cancel replacement
+                Assert.Equal("previous", await File.ReadAllTextAsync(file));
+                dialogs.ConfirmRulesFile = async name =>
+                {
+                    Assert.Equal("FAM.ostrules", name);
+                    await File.WriteAllTextAsync(file, "modified"); // same length as the file shown for confirmation
+                    return true;
+                };
+                await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.True(vm.Window.IsError);
+                Assert.Equal("modified", await File.ReadAllTextAsync(file));
+                dialogs.ConfirmRulesFile = _ => Task.FromResult(true);
+                await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
+                Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.Equal(original, await File.ReadAllBytesAsync(file));
                 var revision = (await workspace.ReadAsync()).Revision;
                 await File.WriteAllTextAsync(file, "{}");
                 await desk.LoadCategoryRulesFileCommand.ExecuteAsync(null);
@@ -65,6 +81,15 @@ public partial class DesktopWorkflowTests
                 desk.NewCategoryRuleCommand.Execute(null);
                 dialogs.ReviewRules = async preview =>
                 {
+                    Assert.True(preview.CanApply);
+                    dialogs.RulesPickerFailure = new IOException("Choose a local file.");
+                    await preview.ChooseOtherFileCommand.ExecuteAsync(null);
+                    Assert.Equal("Choose a local file.", preview.Status);
+                    Assert.Null(preview.Source);
+                    Assert.Empty(preview.Changes);
+                    Assert.False(preview.CanApply);
+                    dialogs.RulesPickerFailure = null;
+                    await preview.ChooseOtherFileCommand.ExecuteAsync(null);
                     Assert.True(preview.CanApply);
                     Assert.Contains(preview.Changes, x => x.Field == junior.Label && x.New.Length == 0);
                     Assert.Contains(preview.Changes, x => x.Field == fam.Label && x.New.Contains("1998", StringComparison.Ordinal));

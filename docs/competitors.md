@@ -31,7 +31,7 @@ The named sets stay on this computer. The applied rules travel with the event fi
 ## Transfer category rules to another computer
 
 1. In **Competitors → Category rules**, check the rules in the grid. To export a named set, load it into the event first. Selecting a name only suggests a filename.
-2. Choose **Save to file…** and save a file such as `FAM.ostrules`. It contains the category labels, birth years, gender and display order. It contains no competitors or timing data.
+2. Choose **Save to file…** and save a file such as `FAM.ostrules`. Confirm **Replace** if you want to overwrite an existing file. If the file changes during confirmation, check it and save again. The file contains the category labels, birth years, gender and display order. It contains no competitors or timing data.
 3. In the destination event, choose **Load from file…**. Compare **Current** and **New**, including any rows with a blank new value. Check the birth years for the destination season. **Apply** replaces all rules in that event and updates the competitors' categories. **Cancel** leaves them unchanged.
 4. To keep the imported rules as a named set on this computer, choose **Save rules for reuse**.
 

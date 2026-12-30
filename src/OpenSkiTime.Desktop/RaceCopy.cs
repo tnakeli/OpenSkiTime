@@ -39,23 +39,22 @@ public sealed partial class CopyFromViewModel : ObservableObject
     [ObservableProperty] private bool _canApply;
     public SeriesCopySource? Source => _source;
 
-    [RelayCommand] private Task UseOpenSeriesAsync() => LoadAsync(_openSeries, "This event file");
+    [RelayCommand] private Task UseOpenSeriesAsync() => LoadAsync(useOpenSeries: true);
 
-    [RelayCommand]
-    private async Task ChooseOtherFileAsync()
-    {
-        if (await _chooseFile() is not { } path) { return; }
-        await LoadAsync(() => _otherFile(path), Path.GetFileName(path));
-    }
+    [RelayCommand] private Task ChooseOtherFileAsync() => LoadAsync(useOpenSeries: false);
 
-    private async Task LoadAsync(Func<Task<SeriesCopySource>> read, string label)
+    private async Task LoadAsync(bool useOpenSeries)
     {
         if (IsBusy) { return; }
         IsBusy = true;
         try
         {
+            var path = useOpenSeries ? null : await _chooseFile();
+            if (!useOpenSeries && path is null) { return; }
+            CanApply = false;
             Status = "Reading…";
-            var source = await read();
+            var source = path is null ? await _openSeries() : await _otherFile(path);
+            var label = path is null ? "This event file" : Path.GetFileName(path);
             _source = source;
             SourceText = $"{label} · {source.SeriesName}";
             Races.Clear();
@@ -65,8 +64,12 @@ public sealed partial class CopyFromViewModel : ObservableObject
             if (ChoosesRace) { SelectedRace = Races.FirstOrDefault(); }
             Refresh();
         }
-        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is DomainValidationException or SeriesFileException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
+            _source = null;
+            SourceText = "";
+            Races.Clear();
+            SelectedRace = null;
             Status = ex.Message;
             Changes.Clear(); CanApply = false;
         }
