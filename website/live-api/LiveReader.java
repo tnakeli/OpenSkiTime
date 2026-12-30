@@ -1,8 +1,8 @@
 // OpenSkiTime Live API reader for Java 17 or later. MIT license. https://openskiti.me/live-api/
 //
 // Needs com.microsoft.signalr:signalr:10.0.15 and its dependencies on the class path, for example with JBang:
-//   jbang LiveReader.java                                        lists the races published now
-//   jbang LiveReader.java https://live.openskiti.me <sessionId>  follows one race
+//   jbang LiveReader.java                                        lists races on the local server
+//   jbang LiveReader.java http://localhost:5078 <sessionId>  follows one race
 //JAVA 17+
 //DEPS com.microsoft.signalr:signalr:10.0.15
 import com.google.gson.Gson;
@@ -280,9 +280,9 @@ public final class LiveReader {
 
     public static void main(String[] args) throws Exception {
         PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
-        String server = args.length > 0 ? args[0] : "https://live.openskiti.me";
+        String server = args.length > 0 ? args[0] : "http://localhost:5078";
         if (args.length < 2) {
-            // The hosted service sleeps between races: the first answer can take a couple of minutes.
+            // Allow extra time if the organizer’s server sleeps between races.
             HttpRequest request = HttpRequest.newBuilder(URI.create(server + "/api/sessions")).timeout(Duration.ofMinutes(2)).build();
             HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) { throw new IllegalStateException("HTTP " + response.statusCode()); }

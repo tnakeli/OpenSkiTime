@@ -131,8 +131,8 @@
     },
     {
       "id": "cloud",
-      "fi": "Kanava {cloud}Cloud julkaisee saman sivun palvelimelle {server}live.openskiti.me. Siihen tarvitaan julkaisuavain, joka tallennetaan asetuksiin. Paina {start}Start, ja yleisö saa {url}julkisen osoitteen. {copy}Copy URL kopioi sen jaettavaksi.",
-      "en": "The {cloud}Cloud channel publishes the same page on {server}live.openskiti.me. It needs a publisher key, saved in the settings. Press {start}Start, and the audience gets a {url}public address. {copy}Copy URL copies it for sharing."
+      "fi": "Kanava {cloud}Cloud julkaisee saman sivun {server}järjestäjän palvelimella. Tallenna järjestäjältä saamasi osoite ja julkaisuavain asetuksiin. Paina {start}Start, ja yleisö saa {url}julkisen osoitteen. {copy}Copy URL kopioi sen jaettavaksi.",
+      "en": "The {cloud}Cloud channel publishes the same page on {server}your server. Save the address and publisher key from the organizer in Settings. Press {start}Start, and the audience gets a {url}public address. {copy}Copy URL copies it for sharing."
     },
     {
       "id": "fis",
@@ -158,7 +158,7 @@
   "youtube": {
     "fi": {
       "title": "Live timingin asetukset | OpenSkiTime",
-      "description": "Live timingin käyttöönotto OpenSkiTimessa: paikallinen live-sivu kuuluttajalle, pilvipalvelu yleisölle ja FIS Live Timing FIS-kilpailuihin. Kaikki kanavat voivat toimia yhtä aikaa.\n\nTämän videon jälkeen osaat:\n- avata live timingin ohjauspaneelin\n- käynnistää paikallisen live-sivun kuuluttajalle\n- julkaista kilpailun yleisölle osoitteessa live.openskiti.me ja jakaa linkin\n- asettaa FIS Live Timing -yhteyden FIS-kilpailuun\n- pysäyttää julkaisun ja poistaa julkisen sivun kilpailun jälkeen\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "description": "Ota käyttöön kuuluttajan paikallinen tulosnäkymä, julkaise yleisölle omalla palvelimella ja määritä FIS Live Timing FIS-kilpailuihin. Kaikki kolme kanavaa voivat toimia yhtä aikaa. Käytä järjestäjältä saamaasi palvelinosoitetta ja julkaisuavainta. Videon palvelin on vain projektin omassa käytössä.\n\nTämän videon jälkeen osaat:\n- avata live timingin ohjauspaneelin\n- käynnistää paikallisen live-sivun kuuluttajalle\n- julkaista kilpailun omalla palvelimella ja jakaa kisalinkin yleisölle\n- asettaa FIS Live Timing -yhteyden FIS-kilpailuun\n- pysäyttää julkaisun ja poistaa julkisen sivun kilpailun jälkeen\n\nVideossa on keksitty harjoituskilpailu ja simuloitu ajanotto.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alppihiihto",
@@ -174,7 +174,7 @@
     },
     "en": {
       "title": "Setting up live timing | OpenSkiTime",
-      "description": "Setting up live timing in OpenSkiTime: a local live page for the announcer, the cloud service for the audience and FIS Live Timing for FIS races. All channels can run at the same time.\n\nAfter this video you can:\n- open the live timing control panel\n- start the local live page for the announcer\n- publish the race to the audience on live.openskiti.me and share the link\n- set up the FIS Live Timing connection for a FIS race\n- pause publishing and remove the public page after the race\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "description": "Set up live results for the announcer on the race computer, publish to your own server for spectators and configure FIS Live Timing for FIS races. All three channels can run together. Use the server address and publisher key from your organizer. The server shown here is for project use only.\n\nAfter this video you can:\n- open the live timing control panel\n- start the local live page for the announcer\n- publish the race on your server and share the link with spectators\n- set up the FIS Live Timing connection for a FIS race\n- pause publishing and remove the public page after the race\n\nThe video uses an invented training race and simulated timing.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alpine skiing",

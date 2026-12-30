@@ -123,7 +123,7 @@
       ]
     },
     "en": {
-      "title": "FIS timing report | OpenSkiTime",
+      "title": "FIS alpine timing report and XML submission | OpenSkiTime",
       "description": "Making the FIS timing report in OpenSkiTime from the data of a timed race.\n\nAfter this video you can:\n- check the equipment, officials and runs of the report\n- record replacement times\n- add the times of system B and hand timing\n- confirm the report and save it as XML or send it to FIS\n- use test mode before the real submission\n\nThe video uses an invented training race.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nFIS timing report guide: https://openskiti.me/guide/fis-timing-report/\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",

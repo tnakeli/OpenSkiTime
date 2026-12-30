@@ -100,9 +100,11 @@ the media and returned its permalink. Refresh the token at least every 60 days;
 
 ### Updating published tutorials
 
-Check the matching language and recording ID before editing a published video. Use the current descriptions under [tutorials](../scripts/tutorial-video/tutorials) for `fis-event`, `timing-basics`, `timing-errors` and `timing-training` in English and Finnish. They include the corresponding index. Once the illustrated guides are online, also apply the links in `settings`, `b-clock` and `timing-report`. Keep other channel-specific description details intact. Check YouTube Studio’s Advanced features and verify the external links while signed out.
+The [Finnish playlist](https://www.youtube.com/playlist?list=PLdMgbDZs5HbI) and [English playlist](https://www.youtube.com/playlist?list=PLLtaYGX_KWAQ) each contained 13 current recordings in [catalogue](../website/tutorials.mjs) order on 30 December 2026. Keep the matching language and recording ID when updating a tutorial. Keep older uploads reachable and direct viewers to the replacement at the beginning of each description.
 
-Use **OpenSkiTime tutorials in English** and **OpenSkiTime-opetusvideot suomeksi** for the two playlists. Use just the current IDs in [catalogue](../website/tutorials.mjs) order. The following earlier recordings were identified by upload history and the current site links on 30 December 2026. A matching title alone does not establish that the recordings are identical.
+All 26 current descriptions include their language’s tutorial index. After publishing the illustrated guides, verify the six destination URLs and add the corresponding link from [the tutorial sources](../scripts/tutorial-video/tutorials) to `settings`, `b-clock` and `timing-report` in each language. Keep other video-specific details. On 30 December 2026 the signed-out English FIS setup and Finnish timing basics descriptions displayed the tutorial URLs as plain text. Check [external link eligibility](https://support.google.com/youtube/answer/13748639?hl=en) in YouTube Studio and retest both languages after a change.
+
+The following earlier recordings were identified by upload history and the current site links. They are marked “Earlier version” or “Aiempi versio”. A matching title alone does not establish that the recordings are identical.
 
 | Tutorial | Earlier upload | Current recording |
 | --- | --- | --- |
@@ -114,17 +116,15 @@ Use **OpenSkiTime tutorials in English** and **OpenSkiTime-opetusvideot suomeksi
 | Training (FI) | `oTsydpIST7g` | [ne-Huqso__s](https://www.youtube.com/watch?v=ne-Huqso__s) |
 | B clock and EET (FI) | `_vvpIi1VX3w` | [Z22xDGmlb8Q](https://www.youtube.com/watch?v=Z22xDGmlb8Q) |
 
-Keep the earlier URLs working. Prefix their titles with “Earlier version” or “Aiempi versio” and place the current recording link at the start of the description. For the [slalom demo](https://www.youtube.com/watch?v=5m10JrVdtv0) and [race radio](https://www.youtube.com/watch?v=W4O_gWhQhyM), replace the prospective testing sentence with the following text. Keep the synthetic-data and voice disclosures.
-
-> This demonstration uses simulated timing. In December 2026, OpenSkiTime ran as system B alongside the main timing at FIS races in Levi and Pyhätunturi, Finland. Keep the main timing system in operation throughout the 2026/27 season.
+The [slalom demo](https://www.youtube.com/watch?v=5m10JrVdtv0) and [race radio](https://www.youtube.com/watch?v=W4O_gWhQhyM) descriptions now distinguish simulated footage from the December 2026 system B trials at Levi and Pyhätunturi. Keep the synthetic-data and voice disclosures. Both live setup videos show the project’s own Cloud instance. Direct organizers to their own server operator for an address and publisher key.
 
 ### Other project listings
 
-For the [AI companion repository](https://github.com/tnakeli/openskitime-ai), set the About website to https://openskiti.me/ai/ and add the GitHub topics `mcp`, `ski-racing` and `race-timing`. Preserve existing topics.
+The [AI companion repository](https://github.com/tnakeli/openskitime-ai) links to https://openskiti.me/ai/ in About and lists the GitHub topics `mcp`, `ski-racing` and `race-timing`.
 
-If [OpenDeer](https://opendeer.net/en/repo/tnakeli/openskitime) provides a correction channel, request this update to the entry dated 6 October 2026.
+On 30 December 2026, the [OpenDeer submission form](https://opendeer.net/en/submit) returned “Matched” for a request to refresh the [6 October listing](https://opendeer.net/en/repo/tnakeli/openskitime). This confirms a match only. Check the listing for the following correction before contacting the editors again.
 
-> OpenSkiTime 0.8.0 supports normal submission of TD-approved results XML and a separate timing report XML to FIS. Test mode sends the selected file to FIS for validation without storage. The project recommends parallel testing alongside the main timing system. See https://openskiti.me/guide/#results and https://openskiti.me/guide/fis-timing-report/.
+> OpenSkiTime 0.8.0 supports normal submission of TD-approved results XML and a separate timing report XML to FIS. Test mode sends the selected file to FIS for validation without storage. The project recommends parallel testing alongside the main timing system. See https://openskiti.me/guide/#results and https://github.com/tnakeli/OpenSkiTime/releases/tag/v0.8.0.
 
 ### Managing the channel through the API
 

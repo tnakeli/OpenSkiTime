@@ -24,7 +24,7 @@ const server = createServer(async (request, response) => {
   } catch { response.writeHead(404).end(); }
 });
 
-// CI samples four pages. Review all indexable routes locally after changing templates or adding translations.
+// CI checks every indexable route. Keep the four-page sample for a quick local check.
 const pages = process.argv.includes('--all')
   ? [...(await readFile(resolve(root, 'sitemap.xml'), 'utf8')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname)
   : ['/', '/fi/', '/guide/', '/download/'];

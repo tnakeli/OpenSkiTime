@@ -58,7 +58,9 @@ const pages = [
   ['index', '/', 'en', 'OpenSkiTime – Free alpine ski race timing software', 'Free, open-source alpine ski race timing software for Windows: start lists, ALGE timing, FIS XML results, PDF reports and live results. Works offline.'],
   ['fi', '/fi/', 'fi', 'OpenSkiTime – Ilmainen alppihiihdon ajanotto-ohjelma', 'Ilmainen avoimen lähdekoodin ajanotto-ohjelma alppihiihtokilpailuihin: lähtölistat, ALGE-ajanotto, FIS-pisteet ja XML-tulokset, PDF-raportit ja live-tulokset.'],
   ['download', '/download/', 'en', 'Download OpenSkiTime ski race timing software for Windows', 'Windows downloads, release notes and installation requirements for OpenSkiTime, the free open-source alpine ski race timing software.'],
+  ['fi-download', '/fi/lataa/', 'fi', 'Lataa OpenSkiTime – alppihiihdon ajanotto-ohjelma Windowsille', 'Lataa maksuton OpenSkiTime 64-bittiselle Windows 11 -koneelle. Tarkista järjestelmävaatimukset, TIMY-ajuri ja asennuspaketin allekirjoitus.'],
   ['guide', '/guide/', 'en', 'Your first ski race with OpenSkiTime · Getting started', 'Get started with alpine ski race timing: event series, competitors, start lists, timing, results and optional live publishing.'],
+  ['fi-guide', '/fi/opas/', 'fi', 'Alppihiihdon ajanotto OpenSkiTimella – suomenkielinen aloitusopas', 'Harjoittele alppikilpailun ajanottoa Windowsissa. Tuo kilpailijat, tee seurakilpailun tai FIS-kilpailun lähtölista, kirjaa ajat ja tulosta tulokset.'],
   ['alge-timy3-usb', taskRoutes.settings.en, 'en', 'Connect ALGE TIMY3 to Windows 11 via USB · OpenSkiTime', 'Set up TIMY3 or TIMY2 in PC Timer mode, install the ALGE USB driver if needed, test the start and finish channels and trace missing impulses.'],
   ['fi-alge-timy3-usb', taskRoutes.settings.fi, 'fi', 'ALGE TIMY3 ja Windows 11 – USB-kytkentä · OpenSkiTime', 'Kytke TIMY3 tai TIMY2 USB-kaapelilla, asenna ajuri tarvittaessa, valitse PC Timer ja testaa lähtö- ja maalikanavat. Näin selvität puuttuvan impulssin.'],
   ['fis-eet', taskRoutes['b-clock'].en, 'en', 'How to calculate EET for a missing finish · OpenSkiTime', 'Work through a missing system A finish with ten paired times. Check the B clock correction, verify the run time and save the FIS EET calculation as a PDF.'],
@@ -75,12 +77,14 @@ const pages = [
 ];
 const alternates = { en: '/', fi: '/fi/' };
 // Pages with a translation: each declares both languages. The landing pages also carry the software's structured data.
-const translations = [alternates, ...Object.values(taskRoutes), { en: '/tutorials/', fi: '/fi/opetusvideot/' }, { en: '/ai/', fi: '/fi/tekoaly/' }];
+const guideRoutes = { en: '/guide/', fi: '/fi/opas/' };
+const downloadRoutes = { en: '/download/', fi: '/fi/lataa/' };
+const translations = [alternates, guideRoutes, downloadRoutes, ...Object.values(taskRoutes), { en: '/tutorials/', fi: '/fi/opetusvideot/' }, { en: '/ai/', fi: '/fi/tekoaly/' }];
 const crumbs = {
   'alge-timy3-usb': 'TIMY3 USB setup', 'fi-alge-timy3-usb': 'TIMY3:n USB-kytkentä',
   'fis-eet': 'EET calculation', 'fi-fis-eet': 'EET-laskenta',
   'fis-timing-report': 'FIS timing report', 'fi-fis-timing-report': 'FIS-ajanottoraportti',
-  'field-tests': 'Parallel testing',
+  'field-tests': 'Parallel testing', 'fi-download': 'Lataa', 'fi-guide': 'Aloitusopas',
   ai: 'OpenSkiTime AI', 'fi-ai': 'OpenSkiTime AI', tutorials: 'Tutorials', 'fi-tutorials': 'Opetusvideot', download: 'Download', guide: 'Getting started', 'live-api': 'Live API', privacy: 'Privacy', 'code-signing': 'Code signing policy'
 };
 const articleImages = {
@@ -91,9 +95,9 @@ const text = {
   en: { skip: 'Skip to content', home: 'OpenSkiTime home', nav: 'Main navigation', features: ['/#workflow', 'Features'], guide: 'Get started', tutorials: ['/tutorials/', 'Tutorials'], download: 'Download', other: ['/fi/', 'fi', 'FI', 'Suomeksi'], tagline: 'Made for the people behind the race.', license: 'Open source · MIT license', maintainedBy: 'Maintained by', liveApi: 'Live API', privacy: 'Privacy', signing: 'Code signing', licenseLink: 'License', issue: 'Report an issue', vulnerability: 'Report a vulnerability', source: 'Source code' },
   fi: { skip: 'Siirry sisältöön', home: 'OpenSkiTime etusivu', nav: 'Päävalikko', features: ['/fi/#ominaisuudet', 'Ominaisuudet'], guide: 'Opas', tutorials: ['/fi/opetusvideot/', 'Opetusvideot'], download: 'Lataa', other: ['/', 'en', 'EN', 'In English'], tagline: 'Tehty kilpailujen tekijöille.', license: 'Avoin lähdekoodi · MIT-lisenssi', maintainedBy: 'Ylläpitäjä', liveApi: 'Live API (en)', privacy: 'Tietosuoja (en)', signing: 'Koodin allekirjoitus (en)', licenseLink: 'Lisenssi', issue: 'Ilmoita ongelmasta', vulnerability: 'Ilmoita haavoittuvuudesta', source: 'Lähdekoodi' }
 };
-const header = (t, translation) => `<a class="skip" href="#main">${t.skip}</a>
-<header class="site-header"><div class="shell header-inner"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}" aria-label="${t.home}"><img src="/favicon.svg" width="34" height="34" alt="">OpenSkiTime<span class="brand-dot">.</span></a><nav aria-label="${t.nav}"><a href="${t.features[0]}">${t.features[1]}</a><a href="/guide/">${t.guide}</a><a href="${t.tutorials[0]}">${t.tutorials[1]}</a><a href="${repo}">GitHub <span aria-hidden="true">↗</span></a><a href="${translation?.[t.other[1]] ?? t.other[0]}" hreflang="${t.other[1]}" lang="${t.other[1]}" title="${t.other[3]}" aria-label="${t.other[2]} · ${t.other[3]}">${t.other[2]}</a><a class="nav-download" href="/download/">${t.download} <span aria-hidden="true">↓</span></a></nav></div></header>`;
-const footer = t => `<footer class="site-footer"><div class="shell footer-top"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}">OpenSkiTime<span class="brand-dot">.</span></a><p>${t.tagline}</p></div><div class="shell footer-bottom"><span>${t.license} · ${t.maintainedBy} ${maintainer.name}, <a href="mailto:${maintainer.email}">${maintainer.email}</a></span><nav aria-label="Footer"><a href="/live-api/">${t.liveApi}</a><a href="/privacy/">${t.privacy}</a><a href="/code-signing/">${t.signing}</a><a href="${repo}/blob/master/LICENSE">${t.licenseLink}</a><a href="${repo}/issues">${t.issue} ↗</a><a href="${repo}/security/advisories/new">${t.vulnerability} ↗</a><a href="${repo}">${t.source} ↗</a>${social.map(s => `<a href="${s.url}">${s.name} ↗</a>`).join('')}</nav></div></footer>`;
+const header = (t, lang, translation) => `<a class="skip" href="#main">${t.skip}</a>
+<header class="site-header"><div class="shell header-inner"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}" aria-label="${t.home}"><img src="/favicon.svg" width="34" height="34" alt="">OpenSkiTime<span class="brand-dot">.</span></a><nav aria-label="${t.nav}"><a href="${t.features[0]}">${t.features[1]}</a><a href="${guideRoutes[lang]}">${t.guide}</a><a href="${t.tutorials[0]}">${t.tutorials[1]}</a><a href="${repo}">GitHub <span aria-hidden="true">↗</span></a><a href="${translation?.[t.other[1]] ?? t.other[0]}" hreflang="${t.other[1]}" lang="${t.other[1]}" title="${t.other[3]}" aria-label="${t.other[2]} · ${t.other[3]}">${t.other[2]}</a><a class="nav-download" href="${downloadRoutes[lang]}">${t.download} <span aria-hidden="true">↓</span></a></nav></div></header>`;
+const footer = t => `<footer class="site-footer"><div class="shell footer-top"><a class="brand" href="${t === text.fi ? '/fi/' : '/'}">OpenSkiTime<span class="brand-dot">.</span></a><p>${t.tagline}</p></div><div class="shell footer-bottom"><span>${t.license} · ${t.maintainedBy} ${maintainer.name}, <a href="mailto:${maintainer.email}">${maintainer.email}</a></span><nav aria-label="${t === text.fi ? 'Alatunniste' : 'Footer'}"><a href="/live-api/">${t.liveApi}</a><a href="/privacy/">${t.privacy}</a><a href="/code-signing/">${t.signing}</a><a href="${repo}/blob/master/LICENSE">${t.licenseLink}</a><a href="${repo}/issues">${t.issue} ↗</a><a href="${repo}/security/advisories/new">${t.vulnerability} ↗</a><a href="${repo}">${t.source} ↗</a>${social.map(s => `<a href="${s.url}">${s.name} ↗</a>`).join('')}</nav></div></footer>`;
 
 let release = null;
 // A manifest from an earlier build must never survive: only a stable release can publish one below.
@@ -138,21 +142,39 @@ const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<'
 // The download, landing pages and AI guides show the version currently on offer.
 const version = asset ? release.tag_name.slice(1) : null;
 const released = release?.published_at?.slice(0, 10);
-const download = asset
-  ? `<p class="eyebrow">Windows x64${released ? ` · Released ${escape(released)}` : ''}${preview ? ' · Preview' : ''}</p><h2>OpenSkiTime ${escape(version)}</h2><p>${preview ? 'A development preview for evaluation and rehearsals. OpenSkiTime is still in development and is not yet intended for timing real races. Use independent main timing throughout the 2026/27 season. ' : 'For parallel testing alongside your main timing system. '}The installer includes the .NET runtime and the local live timing tools.</p><a class="button" href="${escape(asset.browser_download_url)}">Download ${escape(version)} for Windows <span aria-hidden="true">↓</span></a><p class="small"><a href="${repo}/releases/tag/${escape(release.tag_name)}">Release notes and SHA-256 checksums ↗</a></p><p class="notice">${unsigned ? 'This installer is unsigned. Windows may display an unknown-publisher warning.' : 'The installer is digitally signed by Teemu Niemi (Certum code signing certificate). Windows SmartScreen may still warn about a new download until it has built a reputation.'} Download only from this project’s GitHub Releases.</p>`
-  : `<p class="eyebrow">Pre-release development</p><h2>The first installer is on its way.</h2><p>There is no published Windows installer yet. You can run the current development version from source and follow progress on GitHub.</p><a class="button" href="${repo}/releases">View releases <span aria-hidden="true">↗</span></a><p class="small"><a href="/guide/#from-source">Run from source →</a></p>`;
+const download = lang => {
+  const fi = lang === 'fi';
+  if (!asset) {
+    return fi
+      ? `<p class="eyebrow">Kehitysversio</p><h2>Asennuspakettia ei ole saatavilla.</h2><p>Voit käynnistää ohjelman lähdekoodista ja seurata julkaisuja GitHubissa.</p><a class="button" href="${repo}/releases">Katso julkaisut ↗</a><p class="small"><a href="/fi/opas/#from-source">Käynnistä lähdekoodista →</a></p>`
+      : `<p class="eyebrow">Pre-release development</p><h2>The first installer is on its way.</h2><p>There is no published Windows installer yet. You can run the current development version from source and follow progress on GitHub.</p><a class="button" href="${repo}/releases">View releases <span aria-hidden="true">↗</span></a><p class="small"><a href="/guide/#from-source">Run from source →</a></p>`;
+  }
+  const date = released ? ` · ${fi ? 'Julkaistu' : 'Released'} ${escape(released)}` : '';
+  const label = preview ? (fi ? ' · Esikatseluversio' : ' · Preview') : '';
+  const purpose = fi
+    ? (preview ? 'Esikatseluversio on tarkoitettu arviointiin ja harjoitteluun.' : 'Käytä ohjelmaa varsinaisen ajanoton rinnalla.')
+    : (preview ? 'A development preview for evaluation and rehearsals.' : 'For parallel testing alongside your main timing system.');
+  const signing = fi
+    ? (unsigned ? 'Tätä asennuspakettia ei ole allekirjoitettu. Windows voi varoittaa tuntemattomasta julkaisijasta.' : 'Asennuspaketin on allekirjoittanut Teemu Niemi (Certum). Windows SmartScreen voi silti varoittaa uudesta latauksesta.')
+    : (unsigned ? 'This installer is unsigned. Windows may display an unknown-publisher warning.' : 'The installer is digitally signed by Teemu Niemi (Certum code signing certificate). Windows SmartScreen may still warn about a new download until it has built a reputation.');
+  const action = fi ? `Lataa ${escape(version)} Windowsille` : `Download ${escape(version)} for Windows`;
+  return `<p class="eyebrow">Windows x64${date}${label}</p><h2>OpenSkiTime ${escape(version)}</h2><p>${purpose} ${fi ? 'Paketti sisältää .NET-ajoympäristön ja paikallisen live-tulospalvelun.' : 'The installer includes the .NET runtime and the local live timing tools.'}</p>
+    <a class="button" href="${escape(asset.browser_download_url)}">${action} <span aria-hidden="true">↓</span></a>
+    <p class="small"><a href="${repo}/releases/tag/${escape(release.tag_name)}">${fi ? 'Julkaisutiedot ja SHA-256-tarkistussummat (englanniksi)' : 'Release notes and SHA-256 checksums'} ↗</a></p>
+    <p class="notice">${signing} ${fi ? 'Lataa vain projektin omista GitHub-julkaisuista.' : 'Download only from this project’s GitHub Releases.'}</p>`;
+};
 const videoText = {
-  en: { eyebrow: 'SEE A WHOLE RACE', heading: 'A two-run slalom.<br>In two and a half minutes.', intro: 'From the FIS calendar and an Excel entry list to the draw, timing, a referee DSQ, live results, FIS XML and PDF reports. Recorded from the running application; captions explain each step.', bar: 'OpenSkiTime / Demo', watch: 'Watch on YouTube', alt: 'Play the OpenSkiTime demo video on YouTube: combined Run 2 ranking of a fictional women’s slalom', caption: 'Opens YouTube. 100 synthetic athletes and simulated timing; no sound.' },
-  fi: { eyebrow: 'KATSO KOKO KILPAILU', heading: 'Kahden kierroksen pujottelu<br>kahdessa ja puolessa minuutissa.', intro: 'FIS-kalenterista ja Excelin osallistujalistasta arvontaan, ajanottoon, tuomarin hylkäykseen, live-tuloksiin, FIS XML:ään ja PDF-raportteihin. Tallennettu käynnissä olevasta ohjelmasta; englanninkieliset tekstit selittävät vaiheet.', bar: 'OpenSkiTime / Esittely', watch: 'Katso YouTubessa', alt: 'Toista OpenSkiTime-esittelyvideo YouTubessa: kuvitteellisen naisten pujottelun yhdistetyt tulokset toisen kierroksen jälkeen', caption: 'Avautuu YouTubeen. 100 kuvitteellista urheilijaa ja simuloitu ajanotto; ei ääntä.' }
+  en: { eyebrow: 'SEE A WHOLE RACE', heading: 'How to time a two-run slalom', intro: 'From the FIS calendar and an Excel entry list to the draw, timing, a referee DSQ, live results, FIS XML and PDF reports. Recorded from the running application; captions explain each step.', bar: 'OpenSkiTime / Demo', watch: 'Watch on YouTube', alt: 'Play the OpenSkiTime demo video on YouTube: combined Run 2 ranking of a fictional women’s slalom', caption: 'Opens YouTube. 100 synthetic athletes and simulated timing; no sound.' },
+  fi: { eyebrow: 'KATSO KOKO KILPAILU', heading: 'Kahden kierroksen pujottelun ajanotto', intro: 'FIS-kalenterista ja Excelin osallistujalistasta arvontaan, ajanottoon, tuomarin hylkäykseen, live-tuloksiin, FIS XML:ään ja PDF-raportteihin. Tallennettu käynnissä olevasta ohjelmasta; englanninkieliset tekstit selittävät vaiheet.', bar: 'OpenSkiTime / Esittely', watch: 'Katso YouTubessa', alt: 'Toista OpenSkiTime-esittelyvideo YouTubessa: kuvitteellisen naisten pujottelun yhdistetyt tulokset toisen kierroksen jälkeen', caption: 'Avautuu YouTubeen. 100 kuvitteellista urheilijaa ja simuloitu ajanotto; ei ääntä.' }
 };
 const liveVideoText = {
-  en: { eyebrow: 'LIVE TIMING WITH RACE RADIO', heading: 'Live results.<br>With a voice.', intro: 'Viewers follow the race in any browser: the next racers, everyone on course and the latest finish. Press Radio and two AI hosts comment on starts, finishes and DNFs in Finnish within seconds. The organizer turns the radio on in the live timing control panel.', bar: 'OpenSkiTime / Live timing', watch: 'Watch on YouTube', alt: 'Play the OpenSkiTime live timing video on YouTube: live race page with the course banner, a DNF and the first finish of a fictional slalom', caption: 'Opens YouTube. Four synthetic racers and simulated timing; Finnish commentary with English captions.', credit: `Race radio: thanks &amp; inspired by Lassi — <a href="${radioCredit}">AI radio hosts for live event commentary ↗</a>` },
-  fi: { eyebrow: 'LIVE-TULOKSET JA KILPAILURADIO', heading: 'Live-tulokset.<br>Äänen kanssa.', intro: 'Yleisö seuraa kilpailua selaimessa: seuraavat lähtijät, radalla olevat ja viimeisin maaliintulo. Radio-painikkeesta kaksi tekoälyjuontajaa kommentoi lähdöt, maaliintulot ja keskeytykset suomeksi sekunneissa. Järjestäjä kytkee radion päälle live timingin ohjauspaneelista.', bar: 'OpenSkiTime / Live-tulokset', watch: 'Katso YouTubessa', alt: 'Toista OpenSkiTimen live-tulosvideo YouTubessa: kuvitteellisen pujottelun live-sivu, keskeytys ja ensimmäinen maaliintulo', caption: 'Avautuu YouTubeen. Neljä kuvitteellista laskijaa ja simuloitu ajanotto; suomenkielinen selostus ja englanninkielinen tekstitys.', credit: `Kilpailuradio: kiitos ja inspiraatio Lassille — <a href="${radioCredit}">AI radio hosts for live event commentary ↗</a>` }
+  en: { eyebrow: 'LIVE TIMING WITH RACE RADIO', heading: 'Live results and Finnish race commentary', intro: 'Viewers follow the race in any browser: the next racers, everyone on course and the latest finish. Press Radio and two AI hosts comment on starts, finishes and DNFs in Finnish within seconds. The organizer turns the radio on in the live timing control panel.', bar: 'OpenSkiTime / Live timing', watch: 'Watch on YouTube', alt: 'Play the OpenSkiTime live timing video on YouTube: live race page with the course banner, a DNF and the first finish of a fictional slalom', caption: 'Opens YouTube. Four synthetic racers and simulated timing; Finnish commentary with English captions.', credit: `Race radio: thanks &amp; inspired by Lassi — <a href="${radioCredit}">AI radio hosts for live event commentary ↗</a>` },
+  fi: { eyebrow: 'LIVE-TULOKSET JA KILPAILURADIO', heading: 'Live-tulokset ja suomenkielinen kisaradio', intro: 'Yleisö seuraa kilpailua selaimessa: seuraavat lähtijät, radalla olevat ja viimeisin maaliintulo. Radio-painikkeesta kaksi tekoälyjuontajaa kommentoi lähdöt, maaliintulot ja keskeytykset suomeksi sekunneissa. Järjestäjä kytkee radion päälle live timingin ohjauspaneelista.', bar: 'OpenSkiTime / Live-tulokset', watch: 'Katso YouTubessa', alt: 'Toista OpenSkiTimen live-tulosvideo YouTubessa: kuvitteellisen pujottelun live-sivu, keskeytys ja ensimmäinen maaliintulo', caption: 'Avautuu YouTubeen. Neljä kuvitteellista laskijaa ja simuloitu ajanotto; suomenkielinen selostus ja englanninkielinen tekstitys.', credit: `Kilpailuradio: kiitos ja inspiraatio Lassille — <a href="${radioCredit}">AI radio hosts for live event commentary ↗</a>` }
 };
 const videoSection = (item, v) => `<div class="section-heading"><div><p class="eyebrow">${v.eyebrow}</p><h2>${v.heading}</h2></div><p>${v.intro}</p></div><figure class="product-shot"><div class="window-bar"><span></span><span></span><span></span><p>${v.bar}</p><b>${item.length}</b></div><a class="video-link" href="${item.url}"><img src="/assets/${item.poster}" width="1440" height="810" alt="${escape(v.alt)}" loading="lazy"><span class="play-button">${v.watch} <span aria-hidden="true">▶</span></span></a><figcaption>${v.caption}</figcaption></figure>${v.credit ? `<p class="small">${v.credit}</p>` : ''}`;
 const videoHtml = lang => videoSection(video, videoText[lang]);
 // The guide shows the editing tutorial as one of its figures, linking out to YouTube like the home page videos.
-const editingVideoHtml = `<figure><a class="video-link" href="${editingVideo.url}"><img src="/assets/${editingVideo.poster}" width="1440" height="810" alt="Play the competitor editing video on YouTube: pasted fictional entries highlighted in yellow in the competitor grid" loading="lazy"><span class="play-button">Watch on YouTube <span aria-hidden="true">▶</span></span></a><figcaption><b>Video · ${editingVideo.length}</b><span>Paste from a spreadsheet, edit, undo, multi-edit and entry-list PDFs. Opens YouTube; no sound.</span></figcaption></figure>`;
+const editingVideoHtml = lang => `<figure><a class="video-link" href="${editingVideo.url}"><img src="/assets/${editingVideo.poster}" width="1440" height="810" alt="${lang === 'fi' ? 'Katso kilpailijoiden muokkaus YouTubessa. Taulukosta liitetyt rivit näkyvät keltaisina.' : 'Play the competitor editing video on YouTube: pasted fictional entries highlighted in yellow in the competitor grid'}" loading="lazy"><span class="play-button">${lang === 'fi' ? 'Katso YouTubessa' : 'Watch on YouTube'} <span aria-hidden="true">▶</span></span></a><figcaption><b>Video · ${editingVideo.length}</b><span>${lang === 'fi' ? 'Taulukon liittäminen, tietojen muokkaus, kumoaminen ja osallistujalistan tulostus. Äänetön video avautuu YouTubeen.' : 'Paste from a spreadsheet, edit, undo, multi-edit and entry-list PDFs. Opens YouTube without sound.'}</span></figcaption></figure>`;
 const liveVideoHtml = lang => videoSection(liveVideo, liveVideoText[lang]);
 const faqHtml = lang => `<div class="faq">${faq[lang].map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${escape(a)}</p></details>`).join('')}</div>`;
 // JSON-LD is a data block, not a script: browsers do not execute it and the CSP needs no script-src.
@@ -167,7 +189,7 @@ const software = lang => ({
       applicationCategory: 'SportsApplication', applicationSubCategory: 'Alpine ski race timing and results',
       operatingSystem: 'Windows 11', isAccessibleForFree: true, license: `${repo}/blob/master/LICENSE`,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
-      downloadUrl: `${site}/download/`, screenshot: image, image,
+      downloadUrl: site + downloadRoutes[lang], screenshot: image, image,
       ...(release ? { softwareVersion: release.tag_name.slice(1) } : {}),
       featureList: ['Competitor registration and Excel paste', 'FIS points list lookup', 'Start list draw', 'ALGE Timy, MT1 and ALGE Results timing input', 'Classification with audit history', 'Race points and FIS penalty calculation', 'FIS XML results and timing report', 'PDF start lists and results', 'Live results in the browser', 'Offline race operation',
         ...(showAi ? ['Optional local AI control through CLI and MCP with operator approvals'] : [])],
@@ -195,7 +217,7 @@ const subpage = (name, route, title, description, lang) => {
       ...(articleImage ? [{
         '@type': 'TechArticle', '@id': `${site}${route}#article`, headline: title, description, inLanguage: lang, url: `${site}${route}`,
         image: `${site}/assets/${articleImage}`,
-        ...(name === 'guide' ? { video: { '@type': 'VideoObject', '@id': `${site}${route}#editing-video`, name: editingVideo.name, description: editingVideo.description, inLanguage: 'en', thumbnailUrl: `${site}/assets/${editingVideo.poster}`, uploadDate: editingVideo.uploadDate, duration: editingVideo.duration, url: editingVideo.url, embedUrl: `https://www.youtube-nocookie.com/embed/${editingVideo.id}` } } : {}),
+        ...(route === guideRoutes[lang] ? { video: { '@type': 'VideoObject', '@id': `${site}${route}#editing-video`, name: editingVideo.name, description: editingVideo.description, inLanguage: 'en', thumbnailUrl: `${site}/assets/${editingVideo.poster}`, uploadDate: editingVideo.uploadDate, duration: editingVideo.duration, url: editingVideo.url, embedUrl: `https://www.youtube-nocookie.com/embed/${editingVideo.id}` } } : {}),
         author: { '@type': 'Person', name: maintainer.name, url: maintainer.github },
         about: { '@type': 'SoftwareApplication', '@id': `${site}/#software`, name: 'OpenSkiTime' },
         ...(dateModified ? { dateModified } : {})
@@ -236,7 +258,7 @@ const example = file => `<details class="example"><summary>Show ${file}</summary
 const guideChapters = [];
 for (const [name, route, lang, title, description] of pages) {
   const t = text[lang];
-  const content = releaseContent(await readFile(path.join(root, 'pages', `${name}.html`), 'utf8')).replace('{{download}}', download).replace('{{faq}}', faqHtml(lang)).replace('{{video}}', videoHtml(lang)).replace('{{liveVideo}}', liveVideoHtml(lang)).replace('{{editingVideo}}', editingVideoHtml).replace('{{tutorials}}', tutorialsHtml(lang))
+  const content = releaseContent(await readFile(path.join(root, 'pages', `${name}.html`), 'utf8')).replace('{{download}}', download(lang)).replace('{{faq}}', faqHtml(lang)).replace('{{video}}', videoHtml(lang)).replace('{{liveVideo}}', liveVideoHtml(lang)).replace('{{editingVideo}}', editingVideoHtml(lang)).replace('{{tutorials}}', tutorialsHtml(lang))
     .replaceAll('{{version}}', version ? ' ' + escape(version) : '')
     .replace(/\{\{example:([\w.-]+)\}\}/g, (_, file) => example(file));
   if (name === 'guide' || name === 'field-tests' || route.startsWith('/guide/') || route.startsWith('/fi/opas/')) {
@@ -255,19 +277,22 @@ for (const [name, route, lang, title, description] of pages) {
     `<meta property="og:site_name" content="OpenSkiTime">`,
     `<meta property="og:title" content="${escape(title)}">`,
     `<meta property="og:description" content="${escape(description)}">`,
-    `<meta property="og:type" content="website">`,
+    `<meta property="og:type" content="${articleImages[name.replace(/^fi-/, '')] ? 'article' : 'website'}">`,
     `<meta property="og:url" content="${site}${route}">`,
     `<meta property="og:locale" content="${lang === 'fi' ? 'fi_FI' : 'en_US'}">`,
     ...(translation ? [`<meta property="og:locale:alternate" content="${lang === 'fi' ? 'en_US' : 'fi_FI'}">`] : []),
     `<meta property="og:image" content="${shareImage}">`,
     `<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`,
-    `<meta property="og:image:alt" content="OpenSkiTime, free alpine ski race timing software, with its race control screen">`,
+    `<meta property="og:image:alt" content="${lang === 'fi' ? 'OpenSkiTime-ajanotto-ohjelman kilpailunäkymä' : 'OpenSkiTime, free alpine ski race timing software, with its race control screen'}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:title" content="${escape(title)}">`,
+    `<meta name="twitter:description" content="${escape(description)}">`,
+    `<meta name="twitter:image" content="${shareImage}">`,
     `<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
     `<link rel="stylesheet" href="/site.css">`,
     ...(landing ? [jsonLd(software(lang))] : crumbs[name] ? [jsonLd(subpage(name, route, title, description, lang))] : [])
   ].join('');
-  const html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}</head><body>${header(t, translation)}<main id="main">${content}</main>${footer(t)}</body></html>\n`;
+  const html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}</head><body>${header(t, lang, translation)}<main id="main">${content}</main>${footer(t)}</body></html>\n`;
   const target = name === 'index' || name === '404' ? output : path.join(output, ...route.split('/').filter(Boolean));
   await mkdir(target, { recursive: true });
   await writeFile(path.join(target, name === '404' ? '404.html' : 'index.html'), html);

@@ -8,7 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
-- New illustrated guides in English and Finnish cover [TIMY3 USB setup](https://openskiti.me/guide/alge-timy3-usb/), [EET for a missing finish](https://openskiti.me/guide/fis-eet/) and the [FIS timing report](https://openskiti.me/guide/fis-timing-report/). The website also clarifies driver installation, FIS submissions and parallel testing.
+- New illustrated guides in English and Finnish cover [TIMY3 USB setup](https://openskiti.me/guide/alge-timy3-usb/), [EET for a missing finish](https://openskiti.me/guide/fis-eet/) and the [FIS timing report](https://openskiti.me/guide/fis-timing-report/). The [Finnish download](https://openskiti.me/fi/lataa/) and [getting-started guide](https://openskiti.me/fi/opas/) cover installation, club start lists and timing practice. The website also clarifies driver installation, FIS submissions and parallel testing.
+- Live timing settings now direct organizers to their own server operator for Cloud publishing access. Local viewing on the race computer works without a key.
 - The [English](https://openskiti.me/ai/) and [Finnish](https://openskiti.me/fi/tekoaly/) guides explain how to run a race offline without AI and how an optional assistant can help with race programmes, entry lists, missing times and cup standings. ([#292](https://github.com/tnakeli/OpenSkiTime/issues/292))
 
 ## [0.8.0] - 2026-12-29

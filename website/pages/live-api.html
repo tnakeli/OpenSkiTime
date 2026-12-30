@@ -1,17 +1,17 @@
 <section class="shell page-heading"><h1><span class="eyebrow">Live API / Version 1</span>Live results<br>for your service.</h1><p>Read published races in real time: start lists, starts, intermediate times, finishes, DNS, DNF and DSQ. No key or registration.</p></section>
 <section class="shell guide-layout section"><nav class="guide-nav" aria-label="Live API sections"><a href="#overview">Overview</a><a href="#quick-start">Quick start</a><a href="#http">HTTP requests</a><a href="#documents">PDF documents</a><a href="#data">Race data</a><a href="#signalr">Changes in real time</a><a href="#synchronization">Synchronization rules</a><a href="#events">From changes to events</a><a href="#polling">Polling</a><a href="#examples">JavaScript, .NET, Java</a><a href="#limits">Limits and fair use</a><a href="#stability">Versions and stability</a><a href="#personal-data">Personal data</a></nav><div class="prose">
 <article id="overview"><h2>Overview</h2>
-<p>When an organizer publishes a race with OpenSkiTime, anyone can read it: in the browser, or with this API. The hosted service is <code>https://live.openskiti.me</code>. The local live timing of a race computer offers the same API, by default at <code>http://localhost:5078</code> and only on that computer. Anyone can also run a server of their own.</p>
+<p>Start Local publishing on the race computer and run the examples there. The default address is <code>http://localhost:5078</code>. To read a race on another server, ask the organizer for its base URL. Anyone who can reach the server can read the published data.</p>
 <p>There are two ways to read a race:</p>
 <ul><li><b>HTTP</b> lists the published races and returns the complete state of one race.</li><li><b>SignalR</b> sends every change as it happens, over one WebSocket connection.</li></ul>
 <p>The API is read-only. It tells what the organizer publishes now; it is not a results archive. <b>All results are unofficial.</b></p>
 <p>Machine-readable descriptions: <a href="/live-api/openapi.json">OpenAPI 3.1 of the HTTP part</a> and <a href="/live-api/live-api.schema.json">JSON Schema of every message</a>. For AI coding tools, <a href="/live-api/live-api.txt">one text file</a> has this page, the schema and the example readers.</p></article>
 <article id="quick-start"><h2>Quick start</h2>
 <p>List the races published now:</p>
-<pre><code>curl https://live.openskiti.me/api/sessions</code></pre>
+<pre><code>curl http://localhost:5078/api/sessions</code></pre>
 <p>Follow one race with the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/website/live-api/live-reader.mjs">JavaScript reader</a>, using a <code>sessionId</code> from the list:</p>
 <pre><code>npm install @microsoft/signalr@10
-node live-reader.mjs https://live.openskiti.me SESSION_ID</code></pre>
+node live-reader.mjs http://localhost:5078 SESSION_ID</code></pre>
 <p>It prints what happens in the race:</p>
 <pre><code>Race | Synthetic slalom | 40 competitors
 Run 1 | 1 TEST Anna | OnCourse
@@ -42,7 +42,7 @@ Run 1 | 3 EXAMPLE Maria | DNS</code></pre>
   "paused": false
 }</code></pre>
 <p>Recognize a race by its <code>codex</code>, or by date, name and discipline: a race that is published again can get a new <code>sessionId</code>.</p>
-<p>The hosted service sleeps when nobody uses it, and the first request can take a couple of minutes. Use a timeout of two minutes for the first request. Do not send the <code>X-OpenSkiTime-Live-Protocol</code> header; it belongs to publishers.</p></article>
+<p>Some servers sleep between races. Allow up to two minutes for the first request. Do not send the <code>X-OpenSkiTime-Live-Protocol</code> header; it belongs to publishers.</p></article>
 <article id="documents"><h2>PDF documents</h2>
 <p>An organizer can share PDF documents, such as a start list, with the viewers of a race. They are available from live servers released after 0.11.0; see the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/CHANGELOG-LIVE.md">live server changelog</a>. The <code>id</code> of a document is the lowercase hexadecimal SHA-256 of the file, so the same ID always names the same bytes. Only documents in the current list can be downloaded: a document the organizer removes, a deleted or expired race and a server restart make its ID answer 404, and documents are held in the server's memory only. A file is at most 10 MiB, a race has at most 20 documents and 50 MiB in total, and the server limits the total of all races (<code>GET /api/capabilities</code>).</p>
 <pre><code class="language-json">{
@@ -177,17 +177,17 @@ Run 1 | 3 EXAMPLE Maria | DNS</code></pre>
 <p>SignalR clients for other languages work too, if they support the JSON protocol.</p>
 <h3>JavaScript</h3><p>Node.js 22 or later, package <a href="https://www.npmjs.com/package/@microsoft/signalr">@microsoft/signalr</a>.</p>
 <pre><code>npm install @microsoft/signalr@10
-node live-reader.mjs https://live.openskiti.me SESSION_ID</code></pre>
+node live-reader.mjs http://localhost:5078 SESSION_ID</code></pre>
 {{example:live-reader.mjs}}
 <h3>.NET</h3><p>.NET 10 or later, package <a href="https://www.nuget.org/packages/Microsoft.AspNetCore.SignalR.Client">Microsoft.AspNetCore.SignalR.Client</a>. The file runs as it is, in a folder of its own:</p>
-<pre><code>dotnet run live-reader.cs -- https://live.openskiti.me SESSION_ID</code></pre>
+<pre><code>dotnet run live-reader.cs -- http://localhost:5078 SESSION_ID</code></pre>
 {{example:live-reader.cs}}
 <h3>Java</h3><p>Java 17 or later, dependency <a href="https://central.sonatype.com/artifact/com.microsoft.signalr/signalr">com.microsoft.signalr:signalr</a> 10.0.15. With <a href="https://www.jbang.dev">JBang</a> the file runs as it is:</p>
-<pre><code>jbang LiveReader.java https://live.openskiti.me SESSION_ID</code></pre>
+<pre><code>jbang LiveReader.java http://localhost:5078 SESSION_ID</code></pre>
 {{example:LiveReader.java}}
 </article>
 <article id="limits"><h2>Limits and fair use</h2>
-<ul><li><b>Connect from a server or an application, once per race,</b> and pass the results on to your own users yourself. The connections of the hosted service are shared with the spectators of every race.</li><li><b>Connect for the race, not around the clock.</b> A connection or a poll keeps the service awake. Disconnect when the race is over or deleted, and if it stays <code>Awaiting</code> or <code>paused</code> for long. To find a race, read the list every few minutes around its start time.</li><li><b>Web pages of other sites cannot call the API directly.</b> The server sends no CORS headers.</li><li><b>Limits of the hosted service now:</b> 1000 simultaneous connections in all, 200 from one address, and 3000 requests per minute from one address. They can change. A request over a limit is refused with 429.</li><li>The state is in the memory of the server only. It disappears when the organizer deletes the race, when the publisher does not restore it after a restart, and in any case within 14 days of publishing. Store what you need.</li><li>The service is free and comes without an availability guarantee.</li></ul></article>
+<ul><li><b>Connect from a server or an application, once per race,</b> and pass the results on to your own users yourself. Server capacity is shared with spectators.</li><li><b>Connect for the race, not around the clock.</b> A connection or a poll keeps the service awake. Disconnect when the race is over or deleted, and if it stays <code>Awaiting</code> or <code>paused</code> for long. To find a race, read the list every few minutes around its start time.</li><li><b>Web pages of other sites cannot call the API directly.</b> The server sends no CORS headers.</li><li><b>Default server limits</b> are 1000 simultaneous connections in all, 200 from one address and 3000 requests per minute from one address. Operators can configure these limits. A request over a limit is refused with 429.</li><li>The state is in the memory of the server only. It disappears when the organizer deletes the race, when the publisher does not restore it after a restart, and in any case within 14 days of publishing. Store what you need.</li><li>The service is free and comes without an availability guarantee.</li></ul></article>
 <article id="stability"><h2>Versions and stability</h2>
 <p>This is version 1 of the Live API: the two HTTP requests, <code>WatchSync</code> with version 1, <code>Resync</code>, and the messages <code>Sync</code>, <code>Delta</code> and <code>Beacon</code>. It works with live timing server 0.10.0 and later, and with the local live timing of OpenSkiTime 0.3.0 and later.</p>
 <ul><li><b>Compatible additions can come at any time:</b> new properties, new status values and new messages. Ignore what you do not know, and show an unknown status as no result.</li><li><b>An incompatible change gets a new version.</b> It is announced in the <a href="https://github.com/tnakeli/OpenSkiTime/blob/master/CHANGELOG-LIVE.md">changelog of the live timing server</a> beforehand, and the previous version keeps working for a transition period.</li><li>Publishing, race radio, server statistics and everything else not described here can change without notice.</li></ul>

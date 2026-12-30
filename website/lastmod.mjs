@@ -28,7 +28,7 @@ export function pageDate(name, dates, release) {
   if (name.endsWith('tutorials')) sources.push('tutorials.mjs');
   if (name === 'live-api') sources.push('live-api/live-reader.mjs', 'live-api/live-reader.cs', 'live-api/LiveReader.java');
   const changes = sources.map(file => dates.get(file));
-  if (release && (home || name === 'download' || name === 'ai' || name === 'fi-ai')) {
+  if (release && (home || name === 'download' || name === 'fi-download' || name === 'ai' || name === 'fi-ai')) {
     const published = release.published_at;
     if (typeof published !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(published) || !Number.isFinite(Date.parse(published))) return null;
     changes.push(published.slice(0, 10));

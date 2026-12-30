@@ -126,7 +126,7 @@
       ]
     },
     "en": {
-      "title": "Timing: the basics | OpenSkiTime",
+      "title": "Ski race timing basics: starts, finishes, DNS and DNF | OpenSkiTime",
       "description": "The basics of the Timing view in OpenSkiTime. The video uses an invented training race, and the impulses come from the simulator in real time. In a race they come from the timing device.\n\nAfter this video you can:\n- open a run for timing and switch the start, intermediate and finish on from hold\n- read the parts of the view: At start, On course, Timestamps and Ranking\n- add forerunners, who are timed but never ranked or shown in live timing\n- follow how start, intermediate and finish impulses are assigned automatically\n- change the start order by dragging\n- mark DNS by dragging and DNF with its button\n- find the same actions in the right-click menu\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",

@@ -45,6 +45,7 @@ test('each recording description links back to the correct index and illustrated
     const { youtube } = JSON.parse(await readFile(file, 'utf8'));
     assert(youtube.en.description.includes('https://openskiti.me/tutorials/'), key);
     assert(youtube.fi.description.includes('https://openskiti.me/fi/opetusvideot/'), key);
+    for (const language of ['fi', 'en']) assert(!youtube[language].description.includes('live.openskiti.me'), key);
     if (links[key]) {
       const [en, fi] = links[key];
       assert(youtube.en.description.includes(`https://openskiti.me/guide/${en}/`), key);
@@ -55,13 +56,13 @@ test('each recording description links back to the correct index and illustrated
 
 test('lastmod follows the content used by a page, including actual release changes', () => {
   const dates = new Map([
-    ['pages/index.html', '2026-10-10'], ['pages/fi.html', '2026-10-11'], ['pages/download.html', '2026-10-12'],
+    ['pages/index.html', '2026-10-10'], ['pages/fi.html', '2026-10-11'], ['pages/download.html', '2026-10-12'], ['pages/fi-download.html', '2026-10-13'],
     ['pages/tutorials.html', '2026-10-13'], ['pages/guide.html', '2026-10-14'], ['pages/privacy.html', '2026-10-15'],
     ['pages/ai.html', '2026-12-26'], ['pages/fi-ai.html', '2026-12-27'],
     ['tutorials.mjs', '2026-11-30'], ['faq.mjs', '2026-11-28'], ['build.mjs', '2026-12-30']
   ]);
   const release = { published_at: '2026-12-29T13:00:00Z' };
-  for (const name of ['index', 'fi', 'download', 'ai', 'fi-ai']) {
+  for (const name of ['index', 'fi', 'download', 'fi-download', 'ai', 'fi-ai']) {
     assert.equal(pageDate(name, dates, release), '2026-12-29');
     assert.equal(pageDate(name, dates, {}), null);
   }

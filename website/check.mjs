@@ -14,12 +14,22 @@ const tasks = [
   ['/guide/fis-eet/', '/fi/opas/fis-eet/', 'b-clock'],
   ['/guide/fis-timing-report/', '/fi/opas/fis-ajanottoraportti/', 'timing-report']
 ];
-const translations = [['/', '/fi/'], ['/tutorials/', '/fi/opetusvideot/'], ...tasks,
+const translations = [['/', '/fi/'], ['/guide/', '/fi/opas/'], ['/download/', '/fi/lataa/'], ['/tutorials/', '/fi/opetusvideot/'], ...tasks,
   ...(showAi ? [['/ai/', '/fi/tekoaly/']] : [])];
-const routes = [...translations.flatMap(([en, fi]) => [en, fi]), '/download/', '/guide/', '/field-tests/', '/live-api/', '/privacy/', '/code-signing/'];
+const routes = [...translations.flatMap(([en, fi]) => [en, fi]), '/field-tests/', '/live-api/', '/privacy/', '/code-signing/'];
 const readRoute = route => readFile(path.join(root, route, 'index.html'), 'utf8');
 const titles = new Set();
 const descriptions = new Set();
+function checkDemo(video, html, id, uploaded, duration, language) {
+  const url = 'https://www.youtube.com/watch?v=' + id;
+  assert.equal(video?.['@type'], 'VideoObject');
+  assert.equal(video.url, url);
+  assert(html.includes(`href="${url}"`));
+  assert.equal(video.embedUrl, 'https://www.youtube-nocookie.com/embed/' + id);
+  assert.equal(video.uploadDate, uploaded);
+  assert.equal(video.duration, duration);
+  assert.equal(video.inLanguage, language);
+}
 async function checkTarget(url, from) {
   if (url.origin !== site) return;
   const target = path.join(root, url.pathname, url.pathname.endsWith('/') ? 'index.html' : '');
@@ -44,6 +54,18 @@ for (const route of [...routes, '/404.html']) {
   assert(description && !descriptions.has(description), `Missing or duplicate description in ${page}`);
   descriptions.add(description);
   assert(html.includes(`<meta property="og:description" content="${description}">`));
+  assert(html.includes(`<meta name="twitter:title" content="${title}">`));
+  assert(html.includes(`<meta name="twitter:description" content="${description}">`));
+  assert(html.includes(`<meta property="og:url" content="${site}${route}">`));
+  assert(html.includes(`<meta property="og:locale" content="${lang === 'fi' ? 'fi_FI' : 'en_US'}">`));
+  assert(html.includes(`<meta name="twitter:image" content="${site}/assets/og-image.png">`));
+  const articlePage = route.startsWith('/guide/') || route.startsWith('/fi/opas/') || aiPages.includes(page);
+  assert(html.includes(`<meta property="og:type" content="${articlePage ? 'article' : 'website'}">`));
+  const nav = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+  for (const url of lang === 'fi' ? ['/fi/opas/', '/fi/lataa/', '/fi/opetusvideot/'] : ['/guide/', '/download/', '/tutorials/']) {
+    assert(nav?.includes(`href="${url}"`), `Wrong navigation target ${url} in ${page}`);
+  }
+  if (lang === 'fi') assert(!/href="\/(guide|download)\//.test(html.slice(html.indexOf('<main'))), `Untranslated guide or download link in ${page}`);
   if (page === '404.html') {
     assert(html.includes('name="robots" content="noindex"') && !html.includes('rel="canonical"'));
   } else {
@@ -63,6 +85,7 @@ for (const route of [...routes, '/404.html']) {
     assert(switcher?.includes(`href="${other === 'fi' ? fi : en}" hreflang="${other}" lang="${other}"`), `Wrong translation link in ${page}`);
     assert(switcher.includes(`aria-label="${label} `) && switcher.endsWith(`>${label}</a>`), `Missing language code in ${page}`);
   }
+  assert(!html.includes('live.openskiti.me'), `Do not direct visitors to the project’s own race server in ${page}`);
   assert(!html.includes('{{'), `Unresolved template in ${page}`);
   const length = description.replace(/&\w+;|&#\d+;/g, '_').length;
   assert(length >= 30 && length <= 160, `Invalid description length in ${page}`);
@@ -76,22 +99,27 @@ for (const route of [...routes, '/404.html']) {
     const types = graph.map(node => node['@type']);
     const landing = page === 'index.html' || page === 'fi/index.html';
     assert(types.includes(landing ? 'SoftwareApplication' : 'BreadcrumbList'), `Missing structured data type in ${page}`);
-    if (route.startsWith('/guide/') || route.startsWith('/fi/opas/') || aiPages.includes(page)) {
+    if (articlePage) {
       const article = graph.find(node => node['@type'] === 'TechArticle');
       assert.equal(article?.url, site + route, `Missing or incorrect TechArticle in ${page}`);
       assert.equal(article.inLanguage, lang);
       await checkTarget(new URL(article.image), page);
+      if (route === '/guide/' || route === '/fi/opas/') {
+        checkDemo(article.video, html, 'IBvZwUvbqHo', '2026-10-25T11:33:14+02:00', 'PT2M48S', 'en');
+      }
     }
   }
   if (page !== '404.html') assert.equal(scripts.length, 1, `Missing structured data in ${page}`);
   if (page === 'index.html' || page === 'fi/index.html') {
     const graph = JSON.parse(scripts[0][2])['@graph'];
     const software = graph.find(node => node['@type'] === 'SoftwareApplication');
+    assert.equal(software.downloadUrl, site + (lang === 'fi' ? '/fi/lataa/' : '/download/'));
     assert.equal(software.inLanguage, 'en', 'Both pages describe the same English application.');
     const radio = graph.find(node => node.url?.endsWith('W4O_gWhQhyM'));
-    assert.equal(radio?.inLanguage, 'fi');
+    const slalom = graph.find(node => node.url?.endsWith('5m10JrVdtv0'));
+    checkDemo(slalom, html, '5m10JrVdtv0', '2026-10-25T08:40:50+02:00', 'PT2M31S', 'en');
+    checkDemo(radio, html, 'W4O_gWhQhyM', '2026-10-25T08:42:08+02:00', 'PT1M', 'fi');
     assert.equal(radio.caption.inLanguage, 'en');
-    assert(html.includes('href="https://live.openskiti.me/"'));
     assert(html.includes('href="/field-tests/"'));
     const features = software.featureList;
     assert.equal(features.some(item => item.includes('MCP')), showAi);
@@ -121,6 +149,8 @@ for (const route of [...routes, '/404.html']) {
   }
   if (page.endsWith('tutorials/index.html') || page.startsWith('fi/opetusvideot/')) {
     assert.match(html, /class="tutorial-notes"/);
+    const playlist = lang === 'fi' ? 'PLdMgbDZs5HbI' : 'PLLtaYGX_KWAQ';
+    assert(html.includes(`href="https://www.youtube.com/playlist?list=${playlist}"`));
     assert(!/<iframe\b|<img\b/i.test(html.slice(html.indexOf('<main'))), `Unexpected media in ${page}`);
     const graph = JSON.parse(scripts[0][2])['@graph'];
     const entries = graph.find(node => node['@type'] === 'ItemList').itemListElement;
@@ -159,6 +189,7 @@ for (const route of [...routes, '/404.html']) {
 }
 for (const [en, fi, key] of tasks) {
   assert((await readRoute('/guide/')).includes(`href="${en}"`));
+  assert((await readRoute('/fi/opas/')).includes(`href="${fi}"`));
   for (const [route, home, index] of [[en, '/', '/tutorials/'], [fi, '/fi/', '/fi/opetusvideot/']]) {
     const task = await readRoute(route);
     assert(task.includes('0.8.0') && task.includes('<figure>') && task.includes(`href="${index}#${key}"`), `Incomplete guide ${route}`);
@@ -169,7 +200,13 @@ for (const [en, fi, key] of tasks) {
 if (releaseData) {
   const version = releaseData.tag_name.slice(1);
   const read = page => readFile(path.join(root, page), 'utf8');
-  assert((await read('download/index.html')).includes(`<h2>OpenSkiTime ${version}</h2>`), 'The download page must show the version.');
+  const installer = releaseData.assets.find(a => a.name === `OpenSkiTime-${version}-win-x64-setup.exe`);
+  for (const route of ['/download/', '/fi/lataa/']) {
+    const html = await readRoute(route);
+    assert(html.includes(`<h2>OpenSkiTime ${version}</h2>`), `Missing version in ${route}`);
+    assert(html.includes(`href="${installer.browser_download_url}"`), `Wrong installer in ${route}`);
+  }
+  assert((await readRoute('/fi/lataa/')).includes(`Lataa ${version} Windowsille`), 'Missing Finnish download action.');
   assert((await read('download/index.html')).includes(`Download ${version} for Windows`), 'The download button must show the version.');
   assert((await read('index.html')).includes(`Get OpenSkiTime ${version} <`), 'The landing page button must show the version.');
   assert((await read('fi/index.html')).includes(`Lataa OpenSkiTime ${version} <`), 'The Finnish landing page button must show the version.');
@@ -209,9 +246,13 @@ const llms = await readFile(path.join(root, 'llms.txt'), 'utf8');
 assert.match(llms, /^# OpenSkiTime\n\n> /);
 assert(!llms.includes('{{'), 'Unresolved template in llms.txt');
 assert.match(llms, /^- Current release: /m);
+for (const id of ['5m10JrVdtv0', 'IBvZwUvbqHo', 'W4O_gWhQhyM']) {
+  assert(llms.includes(`https://www.youtube.com/watch?v=${id}`), `Missing demonstration ${id} in llms.txt`);
+}
 const llmsFull = await readFile(path.join(root, 'llms-full.txt'), 'utf8');
+assert(!llmsFull.includes('live.openskiti.me'));
 assert(llmsFull.startsWith(llms.trimEnd()), 'llms-full.txt must start with llms.txt.');
-for (const heading of ['## Frequently asked questions', '### Is OpenSkiTime ready for official races?', '## Getting started guide', '### Run from source.']) assert(llmsFull.includes(heading), `llms-full.txt is missing ${heading}`);
+for (const heading of ['## Frequently asked questions', '## Alppihiihdon ajanotto OpenSkiTimella', '### Is OpenSkiTime ready for official races?', '## Getting started guide', '### Run from source.']) assert(llmsFull.includes(heading), `llms-full.txt is missing ${heading}`);
 assert(!/<[a-z]/i.test(llmsFull), 'llms-full.txt must not contain HTML.');
 assert.match(await readFile(path.join(root, 'indexnow-key.txt'), 'utf8'), /^[0-9a-f]{32}$/);
 const gettingStarted = llmsFull.split('## Getting started guide')[1]?.split('\n## ')[0] ?? '';
@@ -233,7 +274,7 @@ assert.deepEqual(locations.sort(), routes.map(route => site + route).sort(), 'Si
 for (const [, date] of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
 for (const [route, referring] of [
   ['/ai/', ['index.html', 'guide/index.html', 'tutorials/index.html', 'privacy/index.html']],
-  ['/fi/tekoaly/', ['fi/index.html', 'fi/opetusvideot/index.html']]
+  ['/fi/tekoaly/', ['fi/index.html', 'fi/opas/index.html', 'fi/opetusvideot/index.html']]
 ]) {
   const url = 'https://openskiti.me' + route;
   assert.equal(sitemap.includes(`<loc>${url}</loc>`), showAi);
@@ -250,6 +291,7 @@ assert.equal((await readFile(path.join(root, 'privacy/index.html'), 'utf8')).inc
 // The Live API: the OpenAPI document is complete, the page shows the published examples, and the text file has everything.
 const openApi = JSON.parse(await readFile(path.join(root, 'live-api', 'openapi.json'), 'utf8'));
 assert.equal(openApi.openapi, '3.1.0');
+assert.equal(openApi.servers[0].url, 'http://localhost:5078');
 for (const [, ref] of JSON.stringify(openApi).matchAll(/"\$ref":"([^"]+)"/g)) {
   assert(ref.startsWith('#/') && ref.slice(2).split('/').reduce((node, key) => node?.[key], openApi), `Unresolved ${ref} in openapi.json`);
 }

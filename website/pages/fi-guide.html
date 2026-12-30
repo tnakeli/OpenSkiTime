@@ -1,0 +1,78 @@
+<section class="shell page-heading">
+  <h1><span class="eyebrow">OpenSkiTimen aloitusopas</span>Alppikilpailun ajanotto vaihe vaiheelta</h1>
+  <p><a href="/fi/lataa/">Lataa OpenSkiTime Windowsille</a> ja harjoittele ensin simulaattorilla. Tarvitset vain muutaman kuvitteellisen kilpailijan. Ohjeessa käytetään ohjelman englanninkielisiä painikkeita.</p>
+</section>
+<section class="shell guide-layout section">
+  <nav class="guide-nav" aria-label="Oppaan osiot">
+    <a href="#install">00 · Asennus ja laitteet</a>
+    <a href="#prepare">01 · Kilpailu ja osallistujat</a>
+    <a href="#start-list">02 · Lähtölista</a>
+    <a href="#timing">03 · Ajanotto</a>
+    <a href="#live">04 · Live-tulokset</a>
+    <a href="#results">05 · Tulosten tarkistus</a>
+    <a href="#pdf-factory">06 · PDF-tulosteet</a>
+    <a href="#from-source">Käynnistys lähdekoodista</a>
+  </nav>
+  <div class="prose">
+    <article id="install">
+      <h2>Asenna ohjelma ja valitse ajanottolaite</h2>
+      <p>Asennuspaketti sisältää .NET-ajoympäristön. Asenna ohjelma omalla käyttäjätililläsi ilman järjestelmänvalvojan oikeuksia. Valitse ajanoton lähde kohdasta <strong>Settings → Timing devices</strong>.</p>
+      <ul>
+        <li><strong>ALGE TIMY2 ja TIMY3 USB-liitännällä.</strong> Paketti sisältää ajurin asennusohjelman ja USB-kirjaston. Jos ajuri puuttuu, valitse Timy USB ja <strong>Install ALGE driver</strong>. Hyväksy asennus järjestelmänvalvojana ja valitse kellosta <strong>PC Timer</strong>. <a href="/fi/opas/alge-timy3-usb/">Testaa lähtö- ja maalikanavat</a>.</li>
+        <li><strong>ALGE MT1.</strong> Valitse USB- tai sarjaliitännän COM-portti. Jos portti ei näy Windowsissa, tarkista laitteen USB-ajuri.</li>
+        <li><strong>ALGE Results.</strong> Tarvitset verkkoyhteyden ja ALGE Results -tilin, jolla on Timekeeper-rooli.</li>
+        <li><strong>Simulator.</strong> Harjoittele ilman laitteita ja verkkoyhteyttä.</li>
+      </ul>
+      <p>FIS-kalenterin ja pistelistojen hakuun tarvitaan FIS API -avain. Tulosten ja ajanottoraporttien lähetykseen tarvitaan erillinen FIS Member Section -tunniste. Syötä ne tarvittaessa asetuksiin.</p>
+    </article>
+    <article id="prepare">
+      <h2>Luo kilpailusarja ja lisää osallistujat</h2>
+      <p>Tallenna uusi kilpailusarja <code>.ost</code>-tiedostoksi kansioon, jonka voit varmuuskopioida. Lisää kilpailu, päivämäärä, laji ja kierrosmäärä. Syötä <strong>Competitors</strong>-näkymässä muutama kilpailija ja merkitse, mihin kilpailuihin he osallistuvat.</p>
+      <p>Voit liittää Excelistä useita rivejä kerralla näppäimillä <strong>Ctrl+V</strong>. Käytä ruudukon sarakeotsikoita, kuten SURNAME, FIRST NAME, YEAR ja CLUB. Puuttuvat sarakkeet säilyttävät entiset arvonsa. Tarkista korostetut muutokset ennen kuin valitset <strong>Save</strong>. Voit perua tallentamattomia muutoksia kohdasta <strong>Undo</strong>.</p>
+      <p>Suomalaisten kilpailujen ilmoittautumisia voit hakea toiminnolla <strong>Update from fissi.fi</strong>. FIS-kilpailujen lähde on regs.fissi.fi ja muiden kilpailujen regs-youth.fissi.fi. Kummallakin palvelulla on oma API-avaimensa. Tarkista kilpailu ja ilmoittautumiset ennen tallennusta.</p>
+      <p>Ota kilpailusarjasta kopio toiminnolla <strong>Backup / transfer</strong>. Tiedosto sisältää myös alkuperäiset aikaleimat ja korjaushistorian.</p>
+      {{#ai}}<p>Versiosta 0.8.0 alkaen voit halutessasi <a href="/fi/tekoaly/">yhdistää tekoälyavustajan</a>. Aloita lukuoikeudella ja kokeile <a href="/fi/tekoaly/#practice">arvontaharjoitusta</a> tallennettuasi lähtölistan. Koko oppaan voi käydä läpi ilman avustajaa.</p>{{/ai}}
+      {{editingVideo}}
+    </article>
+    <article id="start-list">
+      <h2>Tee seurakilpailun tai FIS-kilpailun lähtölista</h2>
+      <p>Valitse kilpailu ja kierros. Tarkista osallistujat, sarjat ja numerot ennen arvontaa. Varmista lopuksi, että tallennettu lähtöjärjestys vastaa julkaistavaa listaa.</p>
+      <p><strong>Seurakilpailussa (Club)</strong> jokainen sarja muodostaa aluksi oman lähtölohkonsa. Järjestä lohkot ja yhdistä tarvittaessa samaan lohkoon useita sarjoja. Arvo ensimmäisen kierroksen järjestys tai käytä pistejärjestystä. Tulokset lasketaan edelleen sarjoittain.</p>
+      <p>Myöhemmillä kierroksilla voit säilyttää lähtöjärjestyksen (<strong>Same order</strong>) tai kääntää sen (<strong>Reverse start order</strong>) edellisen kierroksen alettua. Jos yksikin lohko käyttää käänteistä tulosjärjestystä (<strong>Reverse results</strong>), tarkista ensin edellisen kierroksen tulokset.</p>
+      <p><strong>FIS-kilpailussa</strong> vakioarvonta tukee kahden kierroksen pujottelua ja suurpujottelua sekä yhden kierroksen syöksyä ja supersuurpujottelua. Valmistele toinen kierros tarkistetuista ensimmäisen kierroksen tuloksista.</p>
+      <figure><a href="/assets/13-club-start-order.png"><img src="/assets/13-club-start-order.png" width="1440" height="1060" alt="Seurakilpailun sarjat lähtölohkoina ja kunkin lohkon kilpailunumerot" loading="lazy"></a><figcaption><b>Seurakilpailu</b><span>Kuvitteellisen kilpailun lähtölohkot ja numerot.</span></figcaption></figure>
+    </article>
+    <article id="timing">
+      <h2>Harjoittele ajanotto simulaattorilla</h2>
+      <p>Valitse <a href="#install">simulaattori</a> ja avaa kierros <strong>Timing</strong>-näkymässä. Harjoittele lähtöjä, väliaikoja ja maaliintuloja. Seuraa, miten laskija siirtyy lähtöjonosta radalle ja tuloksiin. Kokeile myös merkintöjä DNS, DNF ja DSQ.</p>
+      <p>Harjoittele virhetilanteita ja kirjaa korjauksille tekijä ja syy. Testaa ennen kilpailua kaikki kanavat oikeilla laitteilla ja harjoittele yhteyden palauttamista. Käytä kaudella 2026/27 OpenSkiTimeä varsinaisen ajanoton rinnalla.</p>
+      <figure><a href="/assets/05-timing.png"><img src="/assets/05-timing.png" width="1440" height="1120" alt="Simuloidun pujottelun lähtöjono, radalla olevat laskijat, aikaleimat ja tulokset" loading="lazy"></a><figcaption><b>Timing</b><span>Tarkista aikaleimojen kohdistus ja tulokset.</span></figcaption></figure>
+    </article>
+    <article id="live">
+      <h2>Näytä epäviralliset live-tulokset</h2>
+      <p>Avaa <strong>Live timing</strong>. Kuuluttaja voi seurata kilpailua samalla tietokoneella valinnalla <strong>Local</strong> ilman tunnuksia ja verkkoyhteyttä.</p>
+      <p>Verkkojulkaisua varten järjestäjä tarvitsee palvelimen. Syötä sen osoite ja julkaisuavain kohtaan <strong>Settings → Live timing</strong>. Valitse <strong>Cloud</strong> ja <strong>Start</strong> ja jaa kilpailun linkki yleisölle. Katsojat voivat suodattaa tuloksia ja merkitä suosikkeja. Tiedot ovat myös <a href="/live-api/" hreflang="en">Live API:n (englanniksi)</a> kautta luettavissa.</p>
+      <p><strong>Stop</strong> keskeyttää julkaisun. <strong>Delete All Data</strong> poistaa kilpailun näkyvistä palvelimella. Julkaistu näkymä on tilapäinen. Tallenna lopulliset tulokset erikseen.</p>
+    </article>
+    <article id="results">
+      <h2>Tarkista tulokset ja FIS-lähetykset</h2>
+      <p>Tarkista luokitukset, kilpailutiedot ja laskelmat teknisen delegaatin (TD) kanssa. Jos A-järjestelmältä puuttuu maaliaika, <a href="/fi/opas/fis-eet/">laske ja tarkista EET-aika</a> alkuperäisten aikaleimojen avulla.</p>
+      <p>Kirjaa hyväksyntä ja vie hyväksytty tulosversio XML-tiedostoksi. <a href="/fi/opas/fis-ajanottoraportti/">Laadi erillinen FIS-ajanottoraportti</a>. Molemmat tiedostot voi lähettää FISille ohjelmasta. Testilähetyksessä FIS tarkistaa tiedoston tallentamatta sitä. Varsinainen lähetys toimittaa tiedoston käsiteltäväksi ja tallennettavaksi.</p>
+    </article>
+    <article id="pdf-factory">
+      <h2>Tulosta lähtölistat ja tulokset PDF-tiedostoiksi</h2>
+      <p>Avaa <strong>PDF Factory</strong>, valitse kilpailu ja luo tarvittavat osallistuja- ja lähtölistat, tulokset, tuomariraportit tai ajanottoraportit tallennetuista tiedoista.</p>
+      <p><strong>Generate All</strong> ohittaa raportit, joista puuttuu tietoja. <strong>Open</strong> avaa tallennetun tiedoston ja <strong>Regenerate</strong> päivittää vanhentuneen tulosteen. Tarkista esikatselusta A4-marginaalit ja mahdollinen taustakuva.</p>
+    </article>
+    <article id="from-source">
+      <h2>Käynnistä lähdekoodista</h2>
+      <p>Asenna Windowsiin <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>. Avaa pääte ja suorita seuraavat komennot. Lisäohjeita on <a href="https://github.com/tnakeli/OpenSkiTime/tree/master/docs">projektin dokumentaatiossa (englanniksi)</a>.</p>
+      <pre><code>git clone https://github.com/tnakeli/OpenSkiTime.git
+cd OpenSkiTime
+dotnet restore OpenSkiTime.slnx
+dotnet build OpenSkiTime.slnx -c Release
+dotnet run --project src/OpenSkiTime.Desktop -c Release
+dotnet test OpenSkiTime.slnx -c Release</code></pre>
+    </article>
+  </div>
+</section>
