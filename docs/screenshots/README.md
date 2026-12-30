@@ -35,3 +35,16 @@ The Visual previews GitHub workflow runs this browser capture in a Linux CI envi
 `live-radio-video.jpg` is the website poster for the YouTube live timing video: a 1440-pixel frame at 0:30 of the published 16:9 video (live race page after a DNF), extracted with `ffmpeg -ss 30 -i OpenSkiTime-live-radio-16x9.mp4 -frames:v 1 -vf scale=1440:-1 -q:v 3 live-radio-video.jpg`. The video is recorded from the running application with synthetic racers and simulated timing.
 
 `13-club-start-order.png` shows the flexible start order of a Club race: the default classes of the 2026/27 season as start blocks, a merged block, a block with a typed first bib, blocks ordered by points and the calculated bib ranges. It comes from the synthetic event of `GenerateClubStartOrderScreenshotFromSyntheticEvent` (same command as above); no personal data is used.
+
+## Illustrated task guides
+
+The English and Finnish pages share the same English interface images. All four JPEGs are frames from the fictional practice sessions in the [tutorial videos](../tutorial-videos.md), extracted with `ffmpeg -ss SECONDS -i INPUT -frames:v 1 -q:v 3 OUTPUT`. The earlier Settings video shows the role and channel choices before the serial number picker was added.
+
+| File | English source | Seconds |
+| --- | --- | --- |
+| `timy-usb.jpg` | `OpenSkiTime-settings-en.mp4` | 36.2 |
+| `eet-start.jpg` | `b-clock` recording, original window before zoom | 103.5 |
+| `eet-finish.jpg` | same `b-clock` recording | 125 |
+| `report-times.jpg` | `OpenSkiTime-timing-report-en.mp4` | 41 |
+
+When replacing the EET frames, verify the bib, reference count, sum, correction, time of day and truncated run time against both worked examples.

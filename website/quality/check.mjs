@@ -24,7 +24,11 @@ const server = createServer(async (request, response) => {
   } catch { response.writeHead(404).end(); }
 });
 
-const pages = ['/', '/fi/', '/guide/', '/download/'];
+// CI samples four pages. Review all indexable routes locally after changing templates or adding translations.
+const pages = process.argv.includes('--all')
+  ? [...(await readFile(resolve(root, 'sitemap.xml'), 'utf8')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname)
+  : ['/', '/fi/', '/guide/', '/download/'];
+if (!pages.length) throw new Error('No pages to audit.');
 const minimum = { accessibility: 1, seo: 0.95 };
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');

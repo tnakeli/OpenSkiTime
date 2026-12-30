@@ -1,0 +1,53 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">Kilpailutoimiston ohje · OpenSkiTime 0.8.0</p>
+  <h1>Näin teet alppihiihdon FIS-ajanottoraportin</h1>
+  <p>Avaa oikean FIS-kilpailun <strong>Timing report</strong>. Tarkista laitteet, synkronointi sekä A-, B- ja käsiajat alkuperäisistä ajanottotiedoista. Käy läpi korvaavat ajat ja vahvistukset ennen raportin tallennusta tai lähetystä XML-muodossa.</p>
+</section>
+<section class="shell guide-layout section task-guide">
+  <nav class="guide-nav" aria-label="Ajanottoraportti">
+    <a href="#equipment">01 · Laitteet ja toimitsijat</a>
+    <a href="#times">02 · Tarkista ajat</a>
+    <a href="#review">03 · Tarkista ja tallenna</a>
+    <a href="#send">04 · Testaa tai lähetä</a>
+    <a href="/fi/opetusvideot/#timing-report">Ajanottoraportti videolla →</a>
+  </nav>
+  <div class="prose">
+    <article id="equipment">
+      <h2>1. Tarkista kilpailu ja laitteet</h2>
+      <p>Tarkista FIS-kilpailun (DH, SG, GS tai SL) codex, laji, päivämäärä ja tekninen delegaatti (TD) otsikosta. Vertaa <strong>Overview</strong>-välilehden laitteita, yhteyksiä, ajanottopäällikköä ja ajanottajan yhteystietoja kilpailussa käytettyihin tietoihin. Korjaa oletustiedot valitsemalla <strong>Edit in Settings</strong>.</p>
+      <figure>
+        <a href="/assets/08-timing-report.png"><img src="/assets/08-timing-report.png" width="1440" height="900" alt="Harjoituskilpailun ajanottoraportti, laitteet, toimitsijat ja kierroskohtaiset vahvistukset" loading="lazy"></a>
+        <figcaption><b>Overview</b><span>Tarkista kahden kierroksen kilpailussa kummaltakin kierrokselta, korvattiinko A-järjestelmän aikoja.</span></figcaption>
+      </figure>
+    </article>
+    <article id="times">
+      <h2>2. Tarkista synkronointi ja käsiajat</h2>
+      <ol>
+        <li>Tarkista <strong>Times</strong>-välilehdeltä FIS-ajanottotaso. Kirjaa sähköisen ajanoton ja käsikellojen synkronointiajat sekä A- ja B-kellojen tarkistusajat.</li>
+        <li>Tarkista yhteinen testi-impulssi alkuperäisistä tiedoista. Tarkistus tehdään aikaisintaan minuutin kuluttua synkronoinnista. A- ja B-kellojen ero saa silloin olla enintään 0,001 s. Raja koskee synkronoinnin tarkistusta. Katso <a href="https://assets.fis-ski.com/f/252177/x/7e6bba2b44/timing_booklet_alpine_para_alpine.pdf#page=8">FISin ajanotto-ohjeen 2.67 luku 3</a>.</li>
+        <li>Tarkista kunkin kierroksen ensimmäisen ja viimeisen maaliintulijan numero ja tallennetut A-ajat. Tarkista myös B- ja käsiajanoton lähtö- ja maaliajat. Syötä puuttuvat ajat alkuperäisistä tiedoista tai lue ne tulostenauhalta ja tarkista ehdotetut kohdistukset ennen hyväksymistä.</li>
+      </ol>
+      <figure>
+        <a href="/assets/report-times.jpg"><img src="/assets/report-times.jpg" width="1920" height="1080" alt="Times-välilehdellä näkyvät synkronoinnin kentät sekä kahden kierroksen System A-, System B- ja Hand-sarakkeet" loading="lazy"></a>
+        <figcaption><b>Harjoituskilpailu</b><span>A-ajat ovat valmiina. Tyhjiin kenttiin tarvitaan vielä vastaavat B- ja käsiajat.</span></figcaption>
+      </figure>
+    </article>
+    <article id="review">
+      <h2>3. Tarkista korvaavat ajat ja tallenna raportti</h2>
+      <p>Valitse <strong>Overview</strong>-välilehdellä <strong>All times from System A</strong> vain niille kierroksille, joilla kaikki ajat saatiin A-järjestelmästä. Tarkista kohdasta <strong>Replacement times</strong> jokaisen korvaavan ajan numero, kierros, lähde ja syy. Jos maaliaika puuttui, käy läpi <a href="/fi/opas/fis-eet/">EET-laskelma</a>.</p>
+      <p>Korjaa luetellut puutteet. Vahvista raportin tarkistus ja sääntöjen noudattaminen vasta tarkastettuasi aikaleimat ja ajanoton menettelyt. <strong>Save to XML</strong> tallentaa tiedoston omalle koneelle. Jos ajanottotiedot muuttuivat, avaa raportti uudelleen ja tarkista tiedot. Tulosteen saat kohdasta <strong>PDF Factory → Timing Report</strong>.</p>
+    </article>
+    <article id="send">
+      <h2>4. Valitse testilähetys tai varsinainen lähetys</h2>
+      <p>Lähetys vaatii internetyhteyden ja FIS Member Section -tunnisteen. Tarkista tila ennen jokaista lähetystä. <strong>Oletuksena on varsinainen lähetys.</strong></p>
+      <ul>
+        <li><strong>Tiedoston tarkistus.</strong> Valitse <strong>Send as a test, nothing is stored at FIS</strong>. Tarkista, että näet TEST MODE -merkinnän, ja valitse <strong>Send to FIS · test</strong>. FIS vastaanottaa ja tarkistaa tiedoston tallentamatta sitä.</li>
+        <li><strong>Varsinainen lähetys.</strong> Vain lähetykseen valtuutettu henkilö poistaa testitilan valinnan, valitsee <strong>Send to FIS</strong>, tarkistaa vahvistuspyynnön ja painaa <strong>Send now</strong>.</li>
+      </ul>
+      <p class="check-result"><strong>Tarkista FISin vastaus</strong> sekä oikea codex ja lähetystila. Onnistunut testi vahvistaa vain tiedoston tarkistuksen. Jos tulos on epäselvä, varmista tilanne FISiltä ennen uutta lähetystä.</p>
+      <h3>Mitä eri lähetykset sisältävät?</h3>
+      <p><strong>Ajanottoraportin XML</strong> kertoo laitteista ja ajanoton havainnoista. <strong>Tulos-XML</strong> sisältää TD:n hyväksymät tulokset ja lähetetään erikseen <a href="/guide/#results" hreflang="en">Results-näkymästä</a>. <strong>FIS Live Timing</strong> välittää alustavia tuloksia kilpailun aikana. Se ei lähetä kumpaakaan XML-tiedostoa.</p>
+      <p>Version 0.8.0 testeissä käytettiin harjoitusaineistoa ja simuloituja vastauksia. Pidä <a href="/field-tests/" hreflang="en">varsinainen ajanotto rinnalla</a>. Katso myös <a href="https://www.fis-ski.com/inside-fis/document-library/timing-data">FISin ohjeet</a> ja <a href="/privacy/" hreflang="en">tietosuoja</a>.</p>
+    </article>
+  </div>
+</section>

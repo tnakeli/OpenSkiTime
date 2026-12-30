@@ -1,0 +1,16 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">2026/27 season · <time datetime="2026-12-30">30 December 2026</time></p>
+  <h1>OpenSkiTime field tests at Finnish FIS races</h1>
+  <p>The first field tests took place at Levi and Pyhätunturi in December 2026. OpenSkiTime ran as system B alongside the main timing system A. <strong>Keep the main system in place throughout the race.</strong></p>
+</section>
+<section class="shell prose section task-guide">
+  <h2>What the timing team tried</h2>
+  <p>The project reported six FIS race trials in Finland. The team gained hands-on experience running parallel timing and tested the race penalty calculation, the FIS timing report and results XML. The main system remained responsible for race timing.</p>
+  <p>This account covers the trials as a group. Individual software builds, device configurations, checks per run and numerical comparisons against system A have not been published. The trials do not establish that every result matched, that FIS accepted a particular file or that the software has FIS approval.</p>
+  <h2>What the equipment tests measured</h2>
+  <p>Separate <a href="https://github.com/tnakeli/OpenSkiTime/blob/v0.8.0/docs/timing-device-stress-test.md">bench tests on 27 December</a> used a TIMY3 and a second Timy over USB, plus an MT1 through ALGE Results. One test recorded all 246 impulses from 41 signals across six channels.</p>
+  <p>In a longer test, 124 of 134 signals reached all six channels. A loose wire prevented ten signals from reaching three inputs. The tests also exposed risks when printing clock memory during capture. Check the wiring and rehearse with the devices and firmware you will actually use.</p>
+  <h2>What sending XML does</h2>
+  <p>In <a href="https://github.com/tnakeli/OpenSkiTime/releases/tag/v0.8.0">OpenSkiTime 0.8.0</a>, an authorized operator can submit <a href="/guide/#results">TD-approved results XML</a> and a separate <a href="/guide/fis-timing-report/">timing report XML</a> to FIS. Normal submission sends the file for processing and storage. Test mode sends it for validation without storage. Neither happens automatically when you time a race.</p>
+  <p>Start with a <a href="/guide/#timing">simulated rehearsal</a>. Then <a href="/guide/alge-timy3-usb/">test the start and finish channels</a> on the race computer. Keep independent timing and the original records available.</p>
+</section>

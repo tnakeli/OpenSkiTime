@@ -30,13 +30,14 @@ The profiles are linked from the website footer and structured data (the
 ## Instagram
 
 - **Account:** [@openskitime](https://www.instagram.com/openskitime/)
-- **Name:** OpenSkiTime
+- **Name:** OpenSkiTime | Alpine Ski Race Timing
 - **Category:** Software
 - **Bio** (max. 150 characters):
 
-  > Free, open-source alpine ski race timing for Windows. Start lists, ALGE timing, FIS XML, PDF reports and live results. Works offline. ⏱️⛷️
+  > Free, open-source alpine ski race timing for Windows. Offline with ALGE TIMY3 & MT1. FIS XML, live results and optional AI. ⛷️
 
-- **Link:** https://openskiti.me
+- **Website:** https://openskiti.me
+- **Third profile link:** OpenSkiTime AI – Setup & skills. Keep the existing destination.
 
 ### Publishing through the API
 
@@ -96,6 +97,34 @@ the media and returned its permalink. Refresh the token at least every 60 days;
 
 - **Keywords:** alpine skiing, ski race timing, race timing software, FIS, slalom, giant slalom, ALGE, live results, open source
 - **Links:** Website https://openskiti.me · GitHub https://github.com/tnakeli/OpenSkiTime
+
+### Updating published tutorials
+
+Check the matching language and recording ID before editing a published video. Use the current descriptions under [tutorials](../scripts/tutorial-video/tutorials) for `fis-event`, `timing-basics`, `timing-errors` and `timing-training` in English and Finnish. They include the corresponding index. Once the illustrated guides are online, also apply the links in `settings`, `b-clock` and `timing-report`. Keep other channel-specific description details intact. Check YouTube Studio’s Advanced features and verify the external links while signed out.
+
+Use **OpenSkiTime tutorials in English** and **OpenSkiTime-opetusvideot suomeksi** for the two playlists. Use just the current IDs in [catalogue](../website/tutorials.mjs) order. The following earlier recordings were identified by upload history and the current site links on 30 December 2026. A matching title alone does not establish that the recordings are identical.
+
+| Tutorial | Earlier upload | Current recording |
+| --- | --- | --- |
+| Timing basics (EN) | `PoKrfJmzLtM` | [H1rEywN_pYQ](https://www.youtube.com/watch?v=H1rEywN_pYQ) |
+| Timing basics (FI) | `mAiaMtMMocI` | [Fmpl9L_Va7s](https://www.youtube.com/watch?v=Fmpl9L_Va7s) |
+| Handling errors (EN) | `pjG9M8n-u_g` | [CVRVT_a6BGg](https://www.youtube.com/watch?v=CVRVT_a6BGg) |
+| Handling errors (FI) | `Gw3gWwtgZMo` | [rZMhXyiiyj4](https://www.youtube.com/watch?v=rZMhXyiiyj4) |
+| Training (EN) | `hkn6SXbMAAQ` | [d4PFHg1gsI0](https://www.youtube.com/watch?v=d4PFHg1gsI0) |
+| Training (FI) | `oTsydpIST7g` | [ne-Huqso__s](https://www.youtube.com/watch?v=ne-Huqso__s) |
+| B clock and EET (FI) | `_vvpIi1VX3w` | [Z22xDGmlb8Q](https://www.youtube.com/watch?v=Z22xDGmlb8Q) |
+
+Keep the earlier URLs working. Prefix their titles with “Earlier version” or “Aiempi versio” and place the current recording link at the start of the description. For the [slalom demo](https://www.youtube.com/watch?v=5m10JrVdtv0) and [race radio](https://www.youtube.com/watch?v=W4O_gWhQhyM), replace the prospective testing sentence with the following text. Keep the synthetic-data and voice disclosures.
+
+> This demonstration uses simulated timing. In December 2026, OpenSkiTime ran as system B alongside the main timing at FIS races in Levi and Pyhätunturi, Finland. Keep the main timing system in operation throughout the 2026/27 season.
+
+### Other project listings
+
+For the [AI companion repository](https://github.com/tnakeli/openskitime-ai), set the About website to https://openskiti.me/ai/ and add the GitHub topics `mcp`, `ski-racing` and `race-timing`. Preserve existing topics.
+
+If [OpenDeer](https://opendeer.net/en/repo/tnakeli/openskitime) provides a correction channel, request this update to the entry dated 6 October 2026.
+
+> OpenSkiTime 0.8.0 supports normal submission of TD-approved results XML and a separate timing report XML to FIS. Test mode sends the selected file to FIS for validation without storage. The project recommends parallel testing alongside the main timing system. See https://openskiti.me/guide/#results and https://openskiti.me/guide/fis-timing-report/.
 
 ### Managing the channel through the API
 

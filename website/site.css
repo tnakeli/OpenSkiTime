@@ -11,3 +11,14 @@ h1{overflow-wrap:break-word}h1 .eyebrow{line-height:1.5}
 .ai-guide .prose .ai-prompt{border-radius:0 6px 6px 0}.ai-guide h2,.ai-guide h3{text-wrap:balance}.ai-guide h3{line-height:1.23}.ai-guide .prose figure{margin-bottom:26px}
 .ai-guide,.ai-heading{overflow-wrap:anywhere;hyphens:auto}.ai-guide code,.ai-guide .ai-prompt{hyphens:none}.ai-guide .guide-nav a:is(:hover,:focus-visible){color:#1d4ed8;text-decoration:underline}
 @media(max-width:650px){.ai-heading h1{font-size:clamp(2rem,10vw,3.3rem)}}
+.spectators{margin-top:20px;color:#475569}.spectators a,.tutorial-list p a{font-weight:650}
+.task-heading,.task-guide{overflow-wrap:anywhere;hyphens:auto}
+.task-heading h1{max-width:24ch;font-size:clamp(2rem,5.6vw,4.2rem);text-wrap:balance}
+.task-heading.page-heading>p:not(.eyebrow){max-width:760px}
+.task-heading strong,.task-guide strong{color:#14234a}
+.task-guide h2,.task-guide h3{text-wrap:balance;line-height:1.2}
+.task-guide .guide-nav a:is(:hover,:focus-visible){color:#1d4ed8;text-decoration:underline}
+.task-guide figure a{display:block}.task-guide figure a:focus-visible{outline-offset:-4px}
+.task-guide .check-result{border-left:3px solid #1d4ed8;background:#eef2f7;padding:15px 20px}
+.calculation{font-variant-numeric:tabular-nums}
+.tutorial-list li:target{background:#eef2f7}

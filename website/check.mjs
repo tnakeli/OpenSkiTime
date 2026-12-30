@@ -2,40 +2,102 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tutorialGroups } from './tutorials.mjs';
 import { offersAiControl } from './ai-control.mjs';
 const releaseData = process.env.OPENSKITIME_RELEASE_FILE ? JSON.parse(await readFile(process.env.OPENSKITIME_RELEASE_FILE, 'utf8')) : null;
 const showAi = offersAiControl(releaseData);
 const aiPages = ['ai/index.html', 'fi/tekoaly/index.html'];
 const root = process.env.OPENSKITIME_WEBSITE_DIST ? path.resolve(process.env.OPENSKITIME_WEBSITE_DIST) + path.sep : fileURLToPath(new URL('./dist/', import.meta.url));
-for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/opetusvideot/index.html', 'download/index.html', 'guide/index.html', 'live-api/index.html', 'privacy/index.html', 'code-signing/index.html', '404.html', ...(showAi ? aiPages : [])]) {
+const site = 'https://openskiti.me';
+const tasks = [
+  ['/guide/alge-timy3-usb/', '/fi/opas/alge-timy3-usb/', 'settings'],
+  ['/guide/fis-eet/', '/fi/opas/fis-eet/', 'b-clock'],
+  ['/guide/fis-timing-report/', '/fi/opas/fis-ajanottoraportti/', 'timing-report']
+];
+const translations = [['/', '/fi/'], ['/tutorials/', '/fi/opetusvideot/'], ...tasks,
+  ...(showAi ? [['/ai/', '/fi/tekoaly/']] : [])];
+const routes = [...translations.flatMap(([en, fi]) => [en, fi]), '/download/', '/guide/', '/field-tests/', '/live-api/', '/privacy/', '/code-signing/'];
+const readRoute = route => readFile(path.join(root, route, 'index.html'), 'utf8');
+const titles = new Set();
+const descriptions = new Set();
+async function checkTarget(url, from) {
+  if (url.origin !== site) return;
+  const target = path.join(root, url.pathname, url.pathname.endsWith('/') ? 'index.html' : '');
+  assert((await stat(target)).isFile(), `Missing target ${url} in ${from}`);
+  if (url.hash) {
+    const id = decodeURIComponent(url.hash.slice(1));
+    assert((await readFile(target, 'utf8')).includes(`id="${id}"`), `Missing anchor ${url} in ${from}`);
+  }
+}
+for (const route of [...routes, '/404.html']) {
+  const page = route === '/404.html' ? '404.html' : route.slice(1) + 'index.html';
+  const lang = route.startsWith('/fi/') ? 'fi' : 'en';
   const html = await readFile(path.join(root, page), 'utf8');
   assert.match(html, page.startsWith('fi/') ? /<html lang="fi">/ : /<html lang="en">/);
   assert.match(html, /<main id="main">/);
+  assert.equal((html.match(/<h1\b/g) ?? []).length, 1, `Expected one heading in ${page}`);
+  const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+  assert(title && !titles.has(title), `Missing or duplicate title in ${page}`);
+  titles.add(title);
+  assert(html.includes(`<meta property="og:title" content="${title}">`));
+  const description = html.match(/<meta name="description" content="([^"]+)">/)?.[1];
+  assert(description && !descriptions.has(description), `Missing or duplicate description in ${page}`);
+  descriptions.add(description);
+  assert(html.includes(`<meta property="og:description" content="${description}">`));
+  if (page === '404.html') {
+    assert(html.includes('name="robots" content="noindex"') && !html.includes('rel="canonical"'));
+  } else {
+    assert.equal(html.match(/<link rel="canonical" href="([^"]+)">/)?.[1], site + route);
+    assert(!html.includes('noindex'), `Unexpected noindex in ${page}`);
+  }
+  const pair = translations.find(([en, fi]) => route === en || route === fi);
+  if (pair) {
+    const [en, fi] = pair;
+    for (const [language, target] of [['en', en], ['fi', fi], ['x-default', en]]) {
+      assert(html.includes(`<link rel="alternate" hreflang="${language}" href="${site}${target}">`), `Missing ${language} alternate in ${page}`);
+    }
+    const other = lang === 'en' ? 'fi' : 'en';
+    const header = html.slice(0, html.indexOf('</header>'));
+    const switcher = header.match(/<a [^>]*hreflang="[^"]+"[^>]*>[^<]*<\/a>/)?.[0];
+    const label = other.toUpperCase();
+    assert(switcher?.includes(`href="${other === 'fi' ? fi : en}" hreflang="${other}" lang="${other}"`), `Wrong translation link in ${page}`);
+    assert(switcher.includes(`aria-label="${label} `) && switcher.endsWith(`>${label}</a>`), `Missing language code in ${page}`);
+  }
   assert(!html.includes('{{'), `Unresolved template in ${page}`);
-  assert.match(html, /<meta name="description" content="[^"]{30,}">/, `Missing description in ${page}`);
-  // Search results cut longer descriptions short.
-  assert(html.match(/<meta name="description" content="([^"]*)">/)[1].replace(/&\w+;|&#\d+;/g, '_').length <= 160, `Description too long in ${page}`);
+  const length = description.replace(/&\w+;|&#\d+;/g, '_').length;
+  assert(length >= 30 && length <= 160, `Invalid description length in ${page}`);
   assert.match(html, /<meta property="og:image" content="https:\/\/openskiti\.me\/assets\/og-image\.png">/);
   // Structured data blocks are allowed; executable visitor-side scripts are not.
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   assert.equal(scripts.length, (html.match(/<script\b/gi) ?? []).length);
   for (const [, attrs, body] of scripts) {
     assert.equal(attrs.trim(), 'type="application/ld+json"', 'The static website should not need visitor-side scripts.');
-    const types = JSON.parse(body)['@graph'].map(node => node['@type']);
+    const graph = JSON.parse(body)['@graph'];
+    const types = graph.map(node => node['@type']);
     const landing = page === 'index.html' || page === 'fi/index.html';
     assert(types.includes(landing ? 'SoftwareApplication' : 'BreadcrumbList'), `Missing structured data type in ${page}`);
-    if (page === 'guide/index.html') assert(types.includes('TechArticle'), 'Missing TechArticle in the guide.');
+    if (route.startsWith('/guide/') || route.startsWith('/fi/opas/') || aiPages.includes(page)) {
+      const article = graph.find(node => node['@type'] === 'TechArticle');
+      assert.equal(article?.url, site + route, `Missing or incorrect TechArticle in ${page}`);
+      assert.equal(article.inLanguage, lang);
+      await checkTarget(new URL(article.image), page);
+    }
   }
   if (page !== '404.html') assert.equal(scripts.length, 1, `Missing structured data in ${page}`);
   if (page === 'index.html' || page === 'fi/index.html') {
     const graph = JSON.parse(scripts[0][2])['@graph'];
-    const features = graph.find(node => node['@type'] === 'SoftwareApplication').featureList;
+    const software = graph.find(node => node['@type'] === 'SoftwareApplication');
+    assert.equal(software.inLanguage, 'en', 'Both pages describe the same English application.');
+    const radio = graph.find(node => node.url?.endsWith('W4O_gWhQhyM'));
+    assert.equal(radio?.inLanguage, 'fi');
+    assert.equal(radio.caption.inLanguage, 'en');
+    assert(html.includes('href="https://live.openskiti.me/"'));
+    assert(html.includes('href="/field-tests/"'));
+    const features = software.featureList;
     assert.equal(features.some(item => item.includes('MCP')), showAi);
     const question = graph.find(node => node['@type'] === 'FAQPage').mainEntity.find(q => q.acceptedAnswer.text.includes('Settings → AI control'));
     assert.equal(Boolean(question), showAi);
     if (question) assert(html.slice(html.indexOf('<main')).includes(question.name));
-    assert.match(html, /<link rel="alternate" hreflang="fi" href="https:\/\/openskiti\.me\/fi\/">/);
-    assert.match(html, /<link rel="alternate" hreflang="x-default" href="https:\/\/openskiti\.me\/">/);
     // The demo and live timing videos link out to YouTube; the page itself loads no third-party frame.
     assert.equal([...html.matchAll(/<a class="video-link" href="https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}">/g)].length, 2, `Missing video links in ${page}`);
     assert(!/<iframe\b/i.test(html), `Unexpected iframe in ${page}`);
@@ -43,15 +105,6 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
     assert.match(html, /href="https:\/\/wapice\.com\/insights\/ai-radio-hosts-live-event-commentary\/"/, `Missing race radio credit in ${page}`);
   }
   if (aiPages.includes(page)) {
-    for (const [lang, route] of [['en', '/ai/'], ['fi', '/fi/tekoaly/']]) {
-      assert(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://openskiti.me${route}">`));
-      if (page === route.slice(1) + 'index.html') continue;
-      const header = html.slice(0, html.indexOf('</header>'));
-      const switcher = header.match(/<a [^>]*hreflang="[^"]+"[^>]*>[^<]*<\/a>/)?.[0];
-      assert(switcher?.includes(`href="${route}"`) && switcher.includes(`hreflang="${lang}"`), `Wrong translation link in ${page}`);
-      const label = lang.toUpperCase();
-      assert(switcher.includes(`aria-label="${label} `) && switcher.endsWith(`>${label}</a>`), `Missing language code in ${page}`);
-    }
     const contents = html.match(/<nav class="guide-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
     for (const id of ['engine', 'examples', 'access', 'connect', 'practice', 'timing', 'history', 'privacy']) {
       assert(contents?.includes(`href="#${id}"`) && html.includes(`<article id="${id}">`), `Missing guide section or link #${id} in ${page}`);
@@ -67,25 +120,49 @@ for (const page of ['index.html', 'fi/index.html', 'tutorials/index.html', 'fi/o
     }
   }
   if (page.endsWith('tutorials/index.html') || page.startsWith('fi/opetusvideot/')) {
-    // A table of contents: grouped links to YouTube, each with a sentence on what it covers, no images and no
-    // third-party frame.
-    const links = [...html.matchAll(/<li><div><a href="https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}">[^<]+<\/a><p>[^<]+<\/p><\/div>/g)].length;
-    assert(links >= 4, `Missing tutorial links in ${page}`);
-    assert.match(html, /class="tutorial-notes"/, `Missing notes about the videos in ${page}`);
+    assert.match(html, /class="tutorial-notes"/);
     assert(!/<iframe\b|<img\b/i.test(html.slice(html.indexOf('<main'))), `Unexpected media in ${page}`);
     const graph = JSON.parse(scripts[0][2])['@graph'];
-    assert.equal(graph.find(node => node['@type'] === 'ItemList').itemListElement.length, links, `Missing VideoObject list in ${page}`);
-    assert.match(html, /<link rel="alternate" hreflang="fi" href="https:\/\/openskiti\.me\/fi\/opetusvideot\/">/);
-    assert.match(html, /<link rel="alternate" hreflang="en" href="https:\/\/openskiti\.me\/tutorials\/">/);
+    const entries = graph.find(node => node['@type'] === 'ItemList').itemListElement;
+    const published = tutorialGroups.flatMap(group => group.items).filter(item => item[lang].id);
+    const rows = [...html.matchAll(/<li id="([^"]+)">([\s\S]*?)<\/li>/g)];
+    assert.equal(rows.length, published.length);
+    assert.equal(entries.length, published.length);
+    const ids = new Set();
+    for (const [i, { key, [lang]: video }] of published.entries()) {
+      const { id, seconds, uploaded, title } = video;
+      assert.match(id, /^[\w-]{11}$/);
+      assert(!ids.has(id), `Duplicate video ${id}`);
+      ids.add(id);
+      assert.match(uploaded, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/);
+      assert(Number.isFinite(Date.parse(uploaded)) && Number.isInteger(seconds) && seconds > 0);
+      const url = 'https://www.youtube.com/watch?v=' + id;
+      const [, anchor, row] = rows[i];
+      assert.equal(anchor, key);
+      assert(row.includes(`href="${url}"`) && row.includes(`<span>${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}</span>`));
+      const { item, position } = entries[i];
+      assert.equal(position, i + 1);
+      assert.equal(item['@type'], 'VideoObject');
+      assert.equal(item['@id'], site + route + '#' + key);
+      assert.equal(item.name, title);
+      assert.equal(item.url, url);
+      assert.equal(item.inLanguage, lang);
+      assert.equal(item.uploadDate, uploaded);
+      assert.equal(item.duration, `PT${Math.floor(seconds / 60)}M${seconds % 60}S`);
+    }
   }
-  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
-  for (const [, attr, value] of html.matchAll(/\b(href|src)="([^"]+)"/g)) {
-    if (value.startsWith('#')) { assert(ids.has(value.slice(1)), `Missing anchor ${value} in ${page}`); continue; }
-    if (!value.startsWith('/')) continue;
-    const [pathname, fragment] = value.split('#');
-    const target = path.join(root, pathname.endsWith('/') ? pathname + 'index.html' : pathname);
-    assert((await stat(target)).isFile(), `Missing ${attr} target ${value}`);
-    if (fragment) assert((await readFile(target, 'utf8')).includes(`id="${fragment}"`), `Missing cross-page anchor ${value}`);
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(ids).size, ids.length, `Duplicate id in ${page}`);
+  for (const [, value] of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
+    await checkTarget(new URL(value, site + route), page);
+  }
+}
+for (const [en, fi, key] of tasks) {
+  assert((await readRoute('/guide/')).includes(`href="${en}"`));
+  for (const [route, home, index] of [[en, '/', '/tutorials/'], [fi, '/fi/', '/fi/opetusvideot/']]) {
+    const task = await readRoute(route);
+    assert(task.includes('0.8.0') && task.includes('<figure>') && task.includes(`href="${index}#${key}"`), `Incomplete guide ${route}`);
+    for (const source of [home, index]) assert((await readRoute(source)).includes(`href="${route}"`), `${source} should link to ${route}`);
   }
 }
 // The version on offer is visible in the download card and the landing-page download buttons.
@@ -137,13 +214,22 @@ assert(llmsFull.startsWith(llms.trimEnd()), 'llms-full.txt must start with llms.
 for (const heading of ['## Frequently asked questions', '### Is OpenSkiTime ready for official races?', '## Getting started guide', '### Run from source.']) assert(llmsFull.includes(heading), `llms-full.txt is missing ${heading}`);
 assert(!/<[a-z]/i.test(llmsFull), 'llms-full.txt must not contain HTML.');
 assert.match(await readFile(path.join(root, 'indexnow-key.txt'), 'utf8'), /^[0-9a-f]{32}$/);
-for (const [, url] of llms.matchAll(/\]\((https:\/\/openskiti\.me\/[^)]*)\)/g)) {
-  const pathname = new URL(url).pathname;
-  assert((await stat(path.join(root, pathname.endsWith('/') ? pathname + 'index.html' : pathname))).isFile(), `llms.txt links to missing ${url}`);
+const gettingStarted = llmsFull.split('## Getting started guide')[1]?.split('\n## ')[0] ?? '';
+const install = gettingStarted.split('### Install what your timing needs.')[1]?.split('### ')[0] ?? '';
+const bullets = install.split('\n').filter(line => line.startsWith('- '));
+for (const [i, term] of ['PC Timer', 'COM port', 'Timekeeper', 'Simulator'].entries()) {
+  assert(bullets[i]?.includes(term), `Missing or misordered device setup detail ${term}`);
+}
+for (const target of ['/guide/#install', '/live-api/', ...(showAi ? ['/ai/', '/ai/#practice'] : [])]) {
+  assert(gettingStarted.includes(`](${site}${target})`), `Missing absolute guide link ${target}`);
+}
+for (const [, href] of llmsFull.matchAll(/\]\(([^)]+)\)/g)) {
+  assert.match(href, /^https:\/\//, `Non-absolute link in llms-full.txt: ${href}`);
+  await checkTarget(new URL(href), 'llms-full.txt');
 }
 const sitemap = await readFile(path.join(root, 'sitemap.xml'), 'utf8');
-assert(sitemap.includes('<loc>https://openskiti.me/fi/</loc>'));
-assert(sitemap.includes('<loc>https://openskiti.me/fi/opetusvideot/</loc>'));
+const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+assert.deepEqual(locations.sort(), routes.map(route => site + route).sort(), 'Sitemap must contain each canonical page exactly once.');
 for (const [, date] of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
 for (const [route, referring] of [
   ['/ai/', ['index.html', 'guide/index.html', 'tutorials/index.html', 'privacy/index.html']],
@@ -182,4 +268,9 @@ assert(!/<\/?[a-z]+>/.test(apiText.slice(0, apiText.indexOf('## File: '))), 'The
 const config = JSON.parse(await readFile(path.join(root, 'staticwebapp.config.json'), 'utf8'));
 assert(config.globalHeaders['Content-Security-Policy'].includes("frame-ancestors 'none'"));
 assert.equal(config.routes?.find(r => r.route === '/updates/*')?.headers?.['Cache-Control'], 'no-cache', '/updates/* must be served with Cache-Control: no-cache.');
+// Azure also matches /index.html against /. The explicit root rule must win first.
+assert.deepEqual(config.routes[0], { route: '/', allowedRoles: ['anonymous'] });
+for (const route of ['/index', '/index.html']) {
+  assert.deepEqual(config.routes.find(rule => rule.route === route), { route, redirect: '/', statusCode: 301 });
+}
 console.log('Website checked: pages, assets, anchors, metadata and security headers.');

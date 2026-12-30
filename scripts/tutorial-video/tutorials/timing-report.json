@@ -109,7 +109,7 @@
   "youtube": {
     "fi": {
       "title": "FISin ajanottoraportti | OpenSkiTime",
-      "description": "FISin ajanottoraportin (Timing Report) tekeminen OpenSkiTimessa ajetun kilpailun tiedoista.\n\nTämän videon jälkeen osaat:\n- tarkistaa raportin laitteet, toimitsijat ja kierrosten tiedot\n- kirjata korvaavat ajat\n- täydentää B-järjestelmän ja käsiajanoton ajat\n- vahvistaa raportin ja tallentaa sen XML-tiedostoksi tai lähettää FISille\n- käyttää testitilaa ennen oikeaa lähetystä\n\nVideossa on keksitty harjoituskilpailu.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "description": "FISin ajanottoraportin (Timing Report) tekeminen OpenSkiTimessa ajetun kilpailun tiedoista.\n\nTämän videon jälkeen osaat:\n- tarkistaa raportin laitteet, toimitsijat ja kierrosten tiedot\n- kirjata korvaavat ajat\n- täydentää B-järjestelmän ja käsiajanoton ajat\n- vahvistaa raportin ja tallentaa sen XML-tiedostoksi tai lähettää FISille\n- käyttää testitilaa ennen oikeaa lähetystä\n\nVideossa on keksitty harjoituskilpailu.\n\nOpenSkiTime on ilmainen, avoimen lähdekoodin alppihiihdon ajanotto- ja tulospalveluohjelma.\n\nVerkkosivu: https://openskiti.me\nFIS-ajanottoraportin ohje: https://openskiti.me/fi/opas/fis-ajanottoraportti/\nOpetusvideot: https://openskiti.me/fi/opetusvideot/\nLähdekoodi: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alppihiihto",
@@ -124,7 +124,7 @@
     },
     "en": {
       "title": "FIS timing report | OpenSkiTime",
-      "description": "Making the FIS timing report in OpenSkiTime from the data of a timed race.\n\nAfter this video you can:\n- check the equipment, officials and runs of the report\n- record replacement times\n- add the times of system B and hand timing\n- confirm the report and save it as XML or send it to FIS\n- use test mode before the real submission\n\nThe video uses an invented training race.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
+      "description": "Making the FIS timing report in OpenSkiTime from the data of a timed race.\n\nAfter this video you can:\n- check the equipment, officials and runs of the report\n- record replacement times\n- add the times of system B and hand timing\n- confirm the report and save it as XML or send it to FIS\n- use test mode before the real submission\n\nThe video uses an invented training race.\n\nOpenSkiTime is free, open source timing and results software for alpine skiing.\n\nWebsite: https://openskiti.me\nFIS timing report guide: https://openskiti.me/guide/fis-timing-report/\nTutorials: https://openskiti.me/tutorials/\nSource code: https://github.com/tnakeli/OpenSkiTime\nInstagram: https://www.instagram.com/openskitime\nYouTube: https://www.youtube.com/@OpenSkiTime",
       "tags": [
         "OpenSkiTime",
         "alpine skiing",

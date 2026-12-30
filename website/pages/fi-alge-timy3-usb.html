@@ -1,0 +1,49 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">Laiteohje · OpenSkiTime 0.8.0</p>
+  <h1>Näin kytket ALGE TIMY3:n Windows 11:een USB-kaapelilla</h1>
+  <p>Aseta TIMY3 <strong>PC Timer</strong> -tilaan, liitä se tietokoneeseen USB-kaapelilla ja valitse kohdassa Settings → Timing devices lähteeksi <strong>Timy 2/3 · USB</strong>. Testaa lähtöportti ja maalikenno erikseen. Sama ohje toimii TIMY2:lle. Et tarvitse COM-porttia tai verkkoyhteyttä.</p>
+</section>
+<section class="shell guide-layout section task-guide">
+  <nav class="guide-nav" aria-label="TIMY3:n käyttöönotto">
+    <a href="#driver">01 · Asenna ajuri</a>
+    <a href="#roles">02 · Valitse kanavat</a>
+    <a href="#signals">03 · Testaa impulssit</a>
+    <a href="#missing">Puuttuva impulssi</a>
+    <a href="/fi/opetusvideot/#settings">Asetukset videolla →</a>
+  </nav>
+  <div class="prose">
+    <article id="driver">
+      <h2>1. Asenna ajuri tarvittaessa</h2>
+      <p><a href="/download/" hreflang="en">Asenna OpenSkiTime 64-bittiseen Windows 11:een</a> omalla käyttäjätililläsi. Ohjelman asennukseen ei tarvita järjestelmänvalvojan oikeuksia. Paketti sisältää ALGE-TIMINGin USB-kirjaston ja ajurin asennusohjelman.</p>
+      <p>Kytke PC Timer -tilassa oleva kello koneeseen. Avaa <strong>Settings → Timing devices</strong> ja valitse testattavan roolin lähteeksi Timyn USB-liitäntä. Jos näet painikkeen <strong>Install ALGE driver</strong>, käynnistä siitä asennus. Windows pyytää järjestelmänvalvojan hyväksynnän. Tarkista, että ilmoitus puuttuvasta ajurista poistuu.</p>
+    </article>
+    <article id="roles">
+      <h2>2. Tarkista kytkennät ja valitse kanavat</h2>
+      <p>Avaa harjoituskilpailu. Tarkista laitteen päivämäärä ja ajanottajan nimi. Kun sama Timy vastaanottaa sekä lähdön että maalin, määritä <strong>Primary timing</strong> näin.</p>
+      <ol>
+        <li>Valitse <strong>Start</strong>-rivillä <strong>Timy 2/3 · USB</strong>, oikea kello ja lähtöportin kanava, esimerkiksi C0.</li>
+        <li>Pidä <strong>Finish</strong>-rivillä <strong>Same as Start</strong> valittuna ja valitse maalikennon kanava, esimerkiksi C1. Samalla laitteella lähdöllä ja maalilla on oltava eri kanavat.</li>
+        <li>Lisää erillinen varakello valitsemalla <strong>Add B Clock</strong>. Jos käytössä on useita Timyjä, valitse kukin kello sarjanumeron perusteella ja tarkista kytkennät uudelleen.</li>
+      </ol>
+      <figure>
+        <a href="/assets/timy-usb.jpg"><img src="/assets/timy-usb.jpg" width="1920" height="1080" alt="Timy USB on lähtökanavalla 0 ja saman kellon maali on kanavalla 1" loading="lazy"></a>
+        <figcaption><b>Ennen ensimmäistä impulssia</b><span>Opetusvideon kuvassa näkyvät lähdön ja maalin roolit. Versiossa 0.8.0 kellon voi valita sarjanumerolla.</span></figcaption>
+      </figure>
+    </article>
+    <article id="signals">
+      <h2>3. Testaa lähtö ja maali erikseen</h2>
+      <p>Pysy <strong>Timing devices</strong> -välilehdellä. Avaa lähtöportti ja tarkista, että <strong>Signal</strong>-sarakkeen C0-aika vaihtuu. Katkaise maalikennon säde ja tarkista C1. Piste merkitsee riville valittua kanavaa. Asetuksissa kokeillut ajat eivät tallennu kilpailuun.</p>
+      <p>Avaa <strong>Timing</strong> ja valitse harjoituskierros, jolle on tallennettu lähtölista. Tarkista kierros ja vapauta START ja FINISH HOLD-tilasta. Anna lähtö- ja maali-impulssi yhdelle kuvitteelliselle kilpailijalle. Pidä Timing auki ajanoton aikana.</p>
+      <p class="check-result"><strong>Testi onnistui</strong>, kun molemmat aikaleimat näkyvät samalla numerolla ja laskuaika näkyy Ranking-listalla.</p>
+    </article>
+    <article id="missing">
+      <h2>Entä jos impulssi puuttuu?</h2>
+      <ul>
+        <li><strong>Kello ei näy luettelossa.</strong> Tarkista USB-datakaapeli, PC Timer -tila ja Windowsin Laitehallinta. Paina <strong>Refresh</strong> ja tarkista sarjanumero.</li>
+        <li><strong>Vain yksi kanava toimii.</strong> Vertaa kellon tulostenauhan kanavaa kytkentään ja roolin kanavavalintaan. Testaa kanava uudelleen.</li>
+        <li><strong>Aika jäi kohdistamatta.</strong> Tarkista Timestamps, valittu kierros ja HOLD. HOLD estää automaattisen kohdistuksen. Timing tallentaa silti impulssit. Tarkista alkuperäinen aika ennen korjaamista.</li>
+      </ul>
+      <p>Version 0.8.0 ohjelmistotesteissä käytettiin simuloituja impulsseja. Harjoittele omilla laitteillasi ja <a href="/field-tests/" hreflang="en">pidä varsinainen ajanotto rinnalla</a>. Jos A:lta todella puuttuu maaliaika, <a href="/fi/opas/fis-eet/">tarkista B-kello ja laske EET</a>.</p>
+    </article>
+  </div>
+</section>

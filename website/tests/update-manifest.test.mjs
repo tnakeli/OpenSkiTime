@@ -67,6 +67,26 @@ test('AI guides follow the stable installer, including when reusing an output di
   }
 }));
 
+test('the checker rejects broken text links, omitted setup instructions and wrong video metadata', () => scratch(async dist => {
+  const data = release({ tag: 'v0.8.0' });
+  assert((await run('build.mjs', dist, data)).ok);
+  for (const [file, before, after, error] of [
+    ['llms-full.txt', '](https://openskiti.me/guide/#install)', '](#install)', 'Missing absolute guide link'],
+    ['llms-full.txt', '](https://openskiti.me/guide/#start-list)', '](https://openskiti.me/guide/#absent)', 'Missing anchor'],
+    ['llms-full.txt', 'Timekeeper', 'removed', 'Missing or misordered device'],
+    ['fi/opetusvideot/index.html', '2026-11-30T22:05:52+02:00', '2026-11-26T09:24:19+02:00', '2026-11-30T22:05:52+02:00'],
+    ['fi/index.html', '"inLanguage":"en"', '"inLanguage":"fi"', 'English application']
+  ]) {
+    const target = path.join(dist, file);
+    const original = await readFile(target, 'utf8');
+    assert(original.includes(before), before);
+    await writeFile(target, original.replace(before, after));
+    const result = await run('check.mjs', dist, data);
+    assert(!result.ok && result.output.includes(error), result.output);
+    await writeFile(target, original);
+  }
+}));
+
 test('a preview release publishes no manifest', () => scratch(async dist => {
   const data = preview();
   assert((await run('build.mjs', dist, data)).ok);

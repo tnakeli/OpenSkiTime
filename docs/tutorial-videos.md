@@ -101,6 +101,8 @@ pronunciation. It is **not** reliable for names, numbers and small text (tested 
 
 ### Publishing
 
+Keep each language’s tutorial index link in its `youtube.description`. For Settings, B clock and Timing report, include the illustrated guide in that language too. After publication, record the watch page’s ID, timestamp and duration in [the website catalogue](../website/tutorials.mjs). An edited script changes future upload metadata. Use the [channel update procedure](social-media.md#updating-published-tutorials) for existing recordings.
+
 `publish.py` uploads a composed video as private with the script's `youtube` entry (title, description with what the viewer
 learns, tags), the language, the altered or synthetic content label (AI voice and music) and the SRT as subtitles. It saves
 the video ID and the SHA-256 of the uploaded file in `<video>.youtube.json` next to the video, so running it again only

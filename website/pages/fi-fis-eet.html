@@ -1,0 +1,45 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">Ajanotto-ohje · OpenSkiTime 0.8.0</p>
+  <h1>Näin lasket EET-ajan, kun A-järjestelmältä puuttuu maaliaika</h1>
+  <p>Saat korvaavan maaliajan eli EET-ajan vähentämällä laskijan B-maaliajasta vertailulaskijoiden maaliaikojen erojen (B − A) keskiarvon. Avaa <strong>Timing → Edit result → EET</strong> ja tarkista kellonaikaparit ennen tallennusta.</p>
+</section>
+<section class="shell guide-layout section task-guide">
+  <nav class="guide-nav" aria-label="EET-laskenta">
+    <a href="#evidence">01 · Tarkista maali</a>
+    <a href="#example">02 · Laske numeron 12 aika</a>
+    <a href="#pdf">03 · Tallenna laskelma</a>
+    <a href="/fi/opetusvideot/#b-clock">B-kello ja EET videolla →</a>
+  </nav>
+  <div class="prose">
+    <article id="evidence">
+      <h2>1. Tarkista molempien kellojen ajat</h2>
+      <p>Käytä harjoituksessa simulaattoria ja lisää B-kello ennen kierrosta kohdassa <strong>Settings → Timing devices → Add B Clock</strong>. Valitse Timing-näkymässä <strong>Show B</strong>. Pidä kilpailussa riippumattomat ajanottojärjestelmät käytössä ja säilytä alkuperäiset ajanottotiedot.</p>
+      <p>Harjoituksessa numerolla 12 on A-lähtöaika, mutta A-maaliaika puuttuu. Etsi ensin kohdistamatonta maali-impulssia Timestamps-listasta. Tarkista numero, kierros ja B-maaliaika alkuperäisistä merkinnöistä. Jos ajan kohdistus on epäselvä, selvitä se ennen laskentaa.</p>
+      <figure>
+        <a href="/assets/eet-start.jpg"><img src="/assets/eet-start.jpg" width="1920" height="1032" alt="Numero 12 näkyy edelleen radalla. A-lähtöaika on 19:08:15.0000000 ja maaliaika puuttuu." loading="lazy"></a>
+        <figcaption><b>Simuloitu kierros</b><span>Show B avaa vertailun sijoitusten alle. Selvitä, miksi Finish-sarakkeessa näkyy viiva.</span></figcaption>
+      </figure>
+    </article>
+    <article id="example">
+      <h2>2. Tarkista numeron 12 laskelma</h2>
+      <p>Avaa <strong>Edit result</strong>, anna numero 12 ja valitse <strong>EET → Finish → System B</strong>. Tarkista ehdotettu B-aika tai syötä tarkistettu lukema. Älä yhdistä korjaamatonta B-maaliaikaa A-lähtöaikaan.</p>
+      <p>Käytä saman kelloparin maaliaikoja. Ota mukaan kymmenen lähintä ennen numeroa 12 lähtenyttä laskijaa, joilla on vertailuun kelpaavat ajat. Täydennä joukkoa tarvittaessa seuraavilla lähtijöillä. Tarkista pois jätetyt parit ja kirjaa poiston syy. Jos pareja jää alle kymmenen, käy tilanne läpi teknisen delegaatin (TD) kanssa.</p>
+      <figure>
+        <a href="/assets/eet-finish.jpg"><img src="/assets/eet-finish.jpg" width="1920" height="1032" alt="EET-välilehdellä on kymmenen vertailuparia, B-maaliaika 19:08:25.7438000 ja korjaus +0.0030300 sekuntia" loading="lazy"></a>
+        <figcaption><b>Kymmenen vertailuparia</b><span>Numeron 11 B-aika on 19:07:40.8125000 ja A-aika 19:07:40.8100000. Ero on +0.0025000 s.</span></figcaption>
+      </figure>
+      <ol class="calculation">
+        <li><strong>Laske korjaus.</strong> Kymmenen erotuksen (B − A) summa on +0.0303000 s. Jaa summa kymmenellä. Saat korjaukseksi <b>+0.0030300 s</b>. Pyöristä keskiarvo käytetyn kellotarkkuuden mukaisesti vähintään sekunnin tuhannesosiin.</li>
+        <li><strong>Korjaa maaliaika.</strong> 19:08:25.7438000 − 0.0030300 s = <b>19:08:25.7407700</b> A-kellon ajassa.</li>
+        <li><strong>Tarkista laskuaika.</strong> Vähennä A-lähtöaika 19:08:15.0000000. Erotus on 10.7407700 s. Katkaise aika vasta tässä vaiheessa sadasosiin. Tulos on <b>0:10.74</b>.</li>
+      </ol>
+      <p>Laskentamenetelmä on kuvattu <a href="https://assets.fis-ski.com/f/252177/x/7e6bba2b44/timing_booklet_alpine_para_alpine.pdf#page=32">FISin ajanotto-ohjeen 2.67 luvussa 14</a>. Tarkista voimassa oleva painos <a href="https://www.fis-ski.com/inside-fis/document-library/timing-data">FISin asiakirjakirjastosta</a>.</p>
+    </article>
+    <article id="pdf">
+      <h2>3. Tallenna korvaava aika ja PDF</h2>
+      <p>Tarkista ajanottajan nimi, valitse puuttuvan ajan syy kohdassa <strong>Why A missed</strong> ja paina <strong>Save EET time</strong>. Avaa tallennettu laskelma ja tee <strong>Save PDF…</strong> -painikkeella pöytäkirja ajanottopäällikön ja TD:n allekirjoitettavaksi. Ennen tallennusta tehty PDF on luonnos.</p>
+      <p class="check-result"><strong>Tarkista tulos.</strong> Numeron 12 kohdalla näkyvät korvaavan ajan merkintä ja tulos 0:10.74. Laskelma säilyy historiassa. Tarkista lähde ja syy vielä <a href="/fi/opas/fis-ajanottoraportti/">ajanottoraportista</a>.</p>
+      <p>Version 0.8.0 ohjelmistotesteissä käytettiin harjoitusaineistoa. <a href="/field-tests/" hreflang="en">Pidä kilpailun varsinainen ajanotto käytössä</a>.</p>
+    </article>
+  </div>
+</section>

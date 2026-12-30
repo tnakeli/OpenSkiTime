@@ -1,0 +1,53 @@
+<section class="shell page-heading task-heading">
+  <p class="eyebrow">Race office guide · OpenSkiTime 0.8.0</p>
+  <h1>How to prepare a FIS alpine timing report</h1>
+  <p>Open <strong>Timing report</strong> for the correct FIS race. Check equipment, synchronization, A, B and hand times against the original records. Resolve replacements and review the declarations before saving or submitting the report XML.</p>
+</section>
+<section class="shell guide-layout section task-guide">
+  <nav class="guide-nav" aria-label="Timing report">
+    <a href="#equipment">01 · Equipment and officials</a>
+    <a href="#times">02 · Check the times</a>
+    <a href="#review">03 · Review and export</a>
+    <a href="#send">04 · Test or submit</a>
+    <a href="/tutorials/#timing-report">Timing report video →</a>
+  </nav>
+  <div class="prose">
+    <article id="equipment">
+      <h2>1. Check the race and equipment</h2>
+      <p>For a standard FIS DH, SG, GS or SL race, verify the codex, discipline, date and technical delegate (TD) in the heading. In <strong>Overview</strong>, compare the listed equipment, connections, chief of timing and timekeeper’s contact details with the actual setup. Use <strong>Edit in Settings</strong> to correct the defaults.</p>
+      <figure>
+        <a href="/assets/08-timing-report.png"><img src="/assets/08-timing-report.png" width="1440" height="900" alt="Timing report for a fictional race with equipment, officials and declarations for each run" loading="lazy"></a>
+        <figcaption><b>Overview</b><span>Check both runs of a two-run event for times replaced on system A.</span></figcaption>
+      </figure>
+    </article>
+    <article id="times">
+      <h2>2. Verify synchronization and hand times</h2>
+      <ol>
+        <li>On <strong>Times</strong>, check the FIS timing level. Enter the electronic and hand synchronization times and the A and B synchronization check readings.</li>
+        <li>Verify the common test impulse against the records. The check is made at least one minute after synchronization with a maximum A/B difference of 0.001 s. This limit applies to the synchronization check. See <a href="https://assets.fis-ski.com/f/252177/x/7e6bba2b44/timing_booklet_alpine_para_alpine.pdf#page=8">FIS Timing Booklet 2.67, section 3</a>.</li>
+        <li>For the first and last finishers of each run, check the saved A times and bibs. Verify the B and hand start and finish readings. Enter missing values from the records or scan the printed strips and review the suggested matches before accepting them.</li>
+      </ol>
+      <figure>
+        <a href="/assets/report-times.jpg"><img src="/assets/report-times.jpg" width="1920" height="1080" alt="Times tab showing synchronization fields above the System A, System B and Hand columns for two runs" loading="lazy"></a>
+        <figcaption><b>Practice event</b><span>System A is filled in. The empty B and hand cells still need the corresponding records.</span></figcaption>
+      </figure>
+    </article>
+    <article id="review">
+      <h2>3. Resolve replacements and save the report</h2>
+      <p>In <strong>Overview</strong>, check <strong>All times from System A</strong> for each run only if true. For every replacement, verify the bib, run, source and reason under <strong>Replacement times</strong>. If a finish was missing, review the <a href="/guide/fis-eet/">EET calculation</a>.</p>
+      <p>Resolve the listed issues. Confirm review and compliance only after checking the timestamps and timing procedures. <strong>Save to XML</strong> creates the local file. If timing changed, reopen the report and check the new data. Use <strong>PDF Factory → Timing Report</strong> for a printable copy.</p>
+    </article>
+    <article id="send">
+      <h2>4. Choose a test or a real submission</h2>
+      <p>Sending requires an internet connection and a FIS Member Section token. Check the mode before every send. <strong>Normal submission is the default.</strong></p>
+      <ul>
+        <li><strong>Validation only.</strong> Select <strong>Send as a test, nothing is stored at FIS</strong>. Check for TEST MODE before choosing <strong>Send to FIS · test</strong>. FIS receives and checks the file without storing it.</li>
+        <li><strong>Official submission.</strong> Only the authorized operator should clear test mode, choose <strong>Send to FIS</strong>, review the confirmation and select <strong>Send now</strong>.</li>
+      </ul>
+      <p class="check-result"><strong>Check the FIS response.</strong> Verify the correct codex and mode. A successful test confirms validation only. If the outcome is unclear, check with FIS before sending again.</p>
+      <h3>Which file goes where?</h3>
+      <p><strong>Timing report XML</strong> documents equipment and timing evidence. <strong>Results XML</strong> carries the TD-approved results and is sent separately from <a href="/guide/#results">Results</a>. <strong>FIS Live Timing</strong> streams provisional updates and submits neither file.</p>
+      <p>OpenSkiTime 0.8.0 was checked with synthetic records and simulated responses. Keep <a href="/field-tests/">independent main timing</a> in place. See <a href="https://www.fis-ski.com/inside-fis/document-library/timing-data">FIS Timing &amp; Data</a> and <a href="/privacy/">what leaves your computer</a>.</p>
+    </article>
+  </div>
+</section>
