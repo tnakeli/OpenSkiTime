@@ -114,6 +114,13 @@ public static class ClassResultsBuilder
         bool RunComplete(RunReportData data)
             => data.Timing.Complete || (data.List.Plan.Entries.Count > 0 && SavedResults(source, data).Count == data.List.Plan.Entries.Count);
         var fields = source.Runs.Where(x => x.List.Plan.RunNumber == 1).Select(x => x.List.Plan.Gender).Distinct().ToArray();
+        if (!fields.Contains(null) && source.Competition is { } race)
+        {
+            // Separate lists cover only their own field. An entered field without a draw is still outstanding.
+            var entered = source.Desk.Participations.Where(x => x.CompetitionId == race.Id && x.Participates)
+                .Select(x => x.CompetitorId).ToHashSet();
+            if (source.Desk.Competitors.Any(x => entered.Contains(x.Id) && !fields.Contains(x.Values.Gender))) { return false; }
+        }
         return fields.Length > 0 && fields.All(field => Enumerable.Range(1, runCount).All(run =>
             source.Runs.FirstOrDefault(x => x.List.Plan.RunNumber == run && x.List.Plan.Gender == field) is { } data && RunComplete(data)));
     }

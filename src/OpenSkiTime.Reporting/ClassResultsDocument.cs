@@ -158,20 +158,33 @@ internal static class ClassResultsDocument
 
     private static object[][] CourseRows(RaceInformation information)
     {
-        string Person(FisPerson p) => (p.FirstName + " " + p.LastName).Trim();
+        object Person(FisPerson? p) => p is null ? "" : new PersonName(p.LastName, p.FirstName);
         string Meters(int? value) => value is { } v ? v.ToString(CultureInfo.InvariantCulture) + " m" : "";
         string Count(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
         string Degrees(decimal? value) => value is { } v ? v.ToString("0.0", CultureInfo.InvariantCulture) + " °C" : "";
-        var lines = new (string Label, Func<RaceRunInformation, string> Value)[]
+        var rows = new List<object[]>();
+        void Add(string label, Func<RaceRunInformation, object> value)
         {
-            ("Course", r => r.Course), ("Course setter", r => Person(r.CourseSetter)),
-            ("Forerunners", r => string.Join(", ", (r.Forerunners ?? []).Select(f => f.Letter + " " + Person(f.Person)))),
-            ("Start", r => Meters(r.StartAltitude)), ("Finish", r => Meters(r.FinishAltitude)), ("Drop", r => Meters(r.Drop)), ("Length", r => Meters(r.Length)),
-            ("Gates", r => Count(r.Gates)), ("Turns", r => Count(r.TurningGates)), ("Starting time", r => r.StartTime),
-            ("Conditions", r => r.Weather?.Conditions ?? ""), ("Snow", r => r.Weather?.Snow ?? ""),
-            ("Air temperature start", r => Degrees(r.Weather?.StartTemperature)), ("Air temperature finish", r => Degrees(r.Weather?.FinishTemperature)),
-        };
-        return lines.Where(l => information.Runs.Any(r => l.Value(r).Length > 0))
-            .Select(l => (object[])[l.Label, .. information.Runs.Select(r => (object)l.Value(r))]).ToArray();
+            var cells = information.Runs.Select(value).ToArray();
+            if (cells.Any(x => !string.IsNullOrEmpty(x.ToString()))) { rows.Add([label, .. cells]); }
+        }
+        Add("Course", r => r.Course);
+        Add("Course setter", r => Person(r.CourseSetter));
+        foreach (var letter in information.Runs.SelectMany(r => r.Forerunners ?? []).Select(f => f.Letter).Distinct())
+        {
+            Add("Forerunner " + letter, r => Person(r.Forerunners?.FirstOrDefault(f => f.Letter == letter)?.Person));
+        }
+        Add("Start", r => Meters(r.StartAltitude));
+        Add("Finish", r => Meters(r.FinishAltitude));
+        Add("Drop", r => Meters(r.Drop));
+        Add("Length", r => Meters(r.Length));
+        Add("Gates", r => Count(r.Gates));
+        Add("Turns", r => Count(r.TurningGates));
+        Add("Starting time", r => r.StartTime);
+        Add("Conditions", r => r.Weather?.Conditions ?? "");
+        Add("Snow", r => r.Weather?.Snow ?? "");
+        Add("Air temperature start", r => Degrees(r.Weather?.StartTemperature));
+        Add("Air temperature finish", r => Degrees(r.Weather?.FinishTemperature));
+        return rows.ToArray();
     }
 }

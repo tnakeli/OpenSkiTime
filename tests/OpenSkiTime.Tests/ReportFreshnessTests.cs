@@ -153,6 +153,26 @@ public sealed class ReportFreshnessTests
     }
 
     [Fact]
+    public async Task RunOnePdfPrintsTheCourseSetterAndForerunnersSurnameFirst()
+    {
+        await using var race = await Fixture.CreateAsync();
+        await race.FinishRunAsync(1);
+        var information = RaceInformation.Empty(Race);
+        await race.SaveInformationAsync(information with
+        {
+            Runs = information.Runs.Select(x => x with
+            {
+                CourseSetter = new("Synthetic", x.Number == 1 ? "Setter" : "Later", "FIN"),
+                Forerunners = [new("A", new("Test", "Opener", "FIN"))]
+            }).ToArray()
+        });
+        var text = await PrintFirstRunAsync(race);
+        Assert.Contains("SETTER Synthetic", text, StringComparison.Ordinal);
+        Assert.Contains("OPENER Test", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("LATER", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GenerateAllMakesARefereeReportOnlyOfACompleteRun()
     {
         await using var race = await Fixture.CreateAsync();

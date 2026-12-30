@@ -44,7 +44,7 @@ Official Results can be generated at any time once the timing of every run is co
 
 ### Club results
 
-For a Club race with two or more runs, choose **Results - Run 1** to print the first run's class standings. This report uses only the first run's times, classifications and course. It is marked `PRELIMINARY` until that run is complete. You can generate it again after later runs. It ends in `_Results_Run1.pdf` and has its own Live checkbox.
+For a Club race with two or more runs, choose **Results - Run 1** to print the first run's class standings. This report uses only the first run's times, classifications and course. It is marked `PRELIMINARY` until that run is complete. With separate women's and men's lists, each field with entries needs a start list and results. One field can use captured times while the other uses results entered for the next draw. You can generate the report again after later runs. It ends in `_Results_Run1.pdf` and has its own Live checkbox.
 
 **Generate All** includes the first-run report once Run 1 has timing and until a later run starts. After that, use the report's own row to create or update it, for example after a jury decision. This keeps the original first-run file intact when printing final results.
 

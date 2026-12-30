@@ -168,9 +168,19 @@ public sealed class ClassResultsTests
             var source = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
             var report = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.ClassResults && x.RunNumber == 1);
             IPdfOutput renderer = new QuestPdfRenderer();
-            var (bytes, _) = renderer.Print(source, report, s_at);
-            using var pdf = PdfDocument.Open(bytes);
-            var text = string.Join(" ", pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
+            string Print(PdfReportSource from)
+            {
+                var (bytes, _) = renderer.Print(from, report, s_at);
+                using var pdf = PdfDocument.Open(bytes);
+                return string.Join(" ", pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
+            }
+            var womenDrawn = source with { Runs = source.Runs.Where(x => x.List.Plan.Gender == Gender.Female).ToArray() };
+            var womenOnly = womenDrawn with { Desk = source.Desk with
+                { Participations = source.Desk.Participations.Where(x => x.CompetitorId == entrants[0].CompetitorId).ToArray() } };
+            Assert.DoesNotContain("PRELIMINARY", Print(womenOnly), StringComparison.Ordinal);
+            Assert.Contains("PRELIMINARY", Print(womenDrawn), StringComparison.Ordinal);
+            Assert.NotEqual(ReportStatusService.VersionFor(womenOnly, report), ReportStatusService.VersionFor(womenDrawn, report));
+            var text = Print(source);
             Assert.DoesNotContain("PRELIMINARY", text, StringComparison.Ordinal);
             Assert.DoesNotContain("No result", text, StringComparison.Ordinal);
             Assert.Contains("0:51.01", text, StringComparison.Ordinal);
