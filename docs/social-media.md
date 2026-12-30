@@ -104,7 +104,7 @@ The [Finnish playlist](https://www.youtube.com/playlist?list=PLdMgbDZs5HbI) and 
 
 All 26 current descriptions include their language’s tutorial index. After publishing the illustrated guides, verify the six destination URLs and add the corresponding link from [the tutorial sources](../scripts/tutorial-video/tutorials) to `settings`, `b-clock` and `timing-report` in each language. Keep other video-specific details.
 
-On 30 December 2026, signed-out viewers saw plain text URLs in the English FIS setup and Finnish timing basics descriptions. YouTube Studio showed the channel was eligible for advanced features, but they were still disabled. [Clickable external links](https://support.google.com/youtube/answer/13748639?hl=en) in long-form video descriptions require advanced features. After [activation](https://support.google.com/youtube/answer/9891124?hl=en), test both videos again while signed out.
+On 30 December 2026, YouTube Studio showed all three feature levels enabled, including [external links in video descriptions](https://support.google.com/youtube/answer/13748639?hl=en). A signed-out check of the [English FIS setup video](https://www.youtube.com/watch?v=-c5oGkU6y0I) and the [Finnish timing basics video](https://www.youtube.com/watch?v=Fmpl9L_Va7s) confirmed that each description linked to the homepage and the tutorial index in the matching language.
 
 The following earlier recordings were identified by upload history and the current site links. They are marked “Earlier version” or “Aiempi versio”. A matching title alone does not establish that the recordings are identical.
 
