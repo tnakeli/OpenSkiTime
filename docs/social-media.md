@@ -37,7 +37,7 @@ The profiles are linked from the website footer and structured data (the
   > Free, open-source alpine ski race timing for Windows. Offline with ALGE TIMY3 & MT1. FIS XML, live results and optional AI. ⛷️
 
 - **Website:** https://openskiti.me
-- **Third profile link:** OpenSkiTime AI – Setup & skills. Keep the existing destination.
+- **Third profile link:** [OpenSkiTime AI - Setup & skills](https://github.com/tnakeli/openskitime-ai)
 
 ### Publishing through the API
 
@@ -102,7 +102,9 @@ the media and returned its permalink. Refresh the token at least every 60 days;
 
 The [Finnish playlist](https://www.youtube.com/playlist?list=PLdMgbDZs5HbI) and [English playlist](https://www.youtube.com/playlist?list=PLLtaYGX_KWAQ) each contained 13 current recordings in [catalogue](../website/tutorials.mjs) order on 30 December 2026. Keep the matching language and recording ID when updating a tutorial. Keep older uploads reachable and direct viewers to the replacement at the beginning of each description.
 
-All 26 current descriptions include their language’s tutorial index. After publishing the illustrated guides, verify the six destination URLs and add the corresponding link from [the tutorial sources](../scripts/tutorial-video/tutorials) to `settings`, `b-clock` and `timing-report` in each language. Keep other video-specific details. On 30 December 2026 the signed-out English FIS setup and Finnish timing basics descriptions displayed the tutorial URLs as plain text. Check [external link eligibility](https://support.google.com/youtube/answer/13748639?hl=en) in YouTube Studio and retest both languages after a change.
+All 26 current descriptions include their language’s tutorial index. After publishing the illustrated guides, verify the six destination URLs and add the corresponding link from [the tutorial sources](../scripts/tutorial-video/tutorials) to `settings`, `b-clock` and `timing-report` in each language. Keep other video-specific details.
+
+On 30 December 2026, signed-out viewers saw plain text URLs in the English FIS setup and Finnish timing basics descriptions. YouTube Studio showed the channel was eligible for advanced features, but they were still disabled. [Clickable external links](https://support.google.com/youtube/answer/13748639?hl=en) in long-form video descriptions require advanced features. After [activation](https://support.google.com/youtube/answer/9891124?hl=en), test both videos again while signed out.
 
 The following earlier recordings were identified by upload history and the current site links. They are marked “Earlier version” or “Aiempi versio”. A matching title alone does not establish that the recordings are identical.
 
