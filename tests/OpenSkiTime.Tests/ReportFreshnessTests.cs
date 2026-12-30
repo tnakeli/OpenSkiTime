@@ -174,8 +174,13 @@ public sealed class ReportFreshnessTests
         Assert.Equal(["ClassResults", "ClassResults 1", "RefereeReport 1", "StartList 1"], await GenerateAllAsync());
         await race.DrawSecondRunAsync();
         Assert.Equal(["ClassResults", "ClassResults 1", "RefereeReport 1", "StartList 1", "StartList 2"], await GenerateAllAsync());
+        // A connection check before the first start is not Run 2 timing.
+        await race.SelectAsync(2);
+        await race.Workspace.Timing!.StartAsync(new SimulatorTimingSource(), new("Test", "Synthetic", s_date), "Operator");
+        await race.Workspace.Timing.StopAsync();
+        Assert.Contains("ClassResults 1", await GenerateAllAsync());
         await race.FinishRunAsync(2);
-        Assert.Equal(["ClassResults", "RefereeReport 1", "RefereeReport 2", "StartList 1", "StartList 2"], await GenerateAllAsync());
+        Assert.Equal(["ClassResults", "RefereeReport 1", "RefereeReport 2", "StartList 1", "StartList 2", "TimingReport"], await GenerateAllAsync());
     }
 
     private sealed class Fixture : IAsyncDisposable

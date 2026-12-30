@@ -128,6 +128,58 @@ public sealed class ClassResultsTests
     }
 
     [Fact]
+    public async Task RunOnePdfCombinesTimedAndManuallyEnteredFields()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "openskitime-class-results", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var race = new CompetitionValues("Two fields", "TF", s_date, Discipline.Slalom, RaceType.Club, 2, 0);
+            await using var workspace = new SeriesWorkspace(new SqliteSeriesFileStore(), new AlgeDecoderFactory());
+            var series = await workspace.CreateAsync(Path.Combine(root, "fields.ost"), new("Synthetic", "Test", "Club", s_date, s_date, "FIN", "2026/27"), [race]);
+            var competition = series.Competitions.Single();
+            var revision = series.Revision;
+            var entrants = new List<DrawEntrant>();
+            foreach (var gender in new[] { Gender.Female, Gender.Male })
+            {
+                var athlete = new CompetitorValues("SYNTHETIC", gender.ToString(), 2000, null, "FIN", "Club", gender);
+                var saved = await workspace.SaveDeskRowAsync(null, athlete, competition.Id, true, null, revision);
+                revision = saved.Revision;
+                entrants.Add(new(saved.Value.Id, athlete, null, gender.ToString()));
+            }
+            var lists = new List<StartListRevision>();
+            foreach (var entrant in entrants)
+            {
+                var gender = entrant.Athlete.Gender;
+                var blocks = new StartOrderSetup([new(entrant.Class, [entrant.Class], new(), new(), "field")]);
+                var plan = FlexStartOrder.FirstRun(competition.Id, race, gender, [entrant], PointsListSource.None,
+                    new(FirstBib: gender == Gender.Female ? 1 : 2), blocks);
+                var desk = await workspace.SaveStartListAsync(new(plan, revision, "Operator", "Draw", s_at));
+                lists.Add(desk.Revisions.Single(x => x.Plan.Gender == gender));
+                revision = desk.SeriesRevision;
+            }
+            var started = await workspace.MarkRunStartedAsync(lists[0].Id, revision, "Operator", s_at);
+            started = await workspace.MarkRunStartedAsync(lists[1].Id, started.SeriesRevision, "Operator", s_at);
+            var manual = started.Revisions.Single(x => x.Plan.Gender == Gender.Male);
+            var second = FlexStartOrder.LaterRun(manual,
+                [new(manual.Plan.Entries.Single().Entrant.CompetitorId, FinishStatus.Finished, 5267)], manual.Plan.Setup!);
+            await workspace.SaveStartListAsync(new(second, started.SeriesRevision, "Operator", "Manual Run 1 results", s_at));
+            await TimeAsync(workspace, lists[0], _ => 5101);
+            var source = await new PdfReportSourceBuilder(new AlgeDecoderFactory()).BuildAsync(workspace, competition.Id);
+            var report = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.ClassResults && x.RunNumber == 1);
+            IPdfOutput renderer = new QuestPdfRenderer();
+            var (bytes, _) = renderer.Print(source, report, s_at);
+            using var pdf = PdfDocument.Open(bytes);
+            var text = string.Join(" ", pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
+            Assert.DoesNotContain("PRELIMINARY", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("No result", text, StringComparison.Ordinal);
+            Assert.Contains("0:51.01", text, StringComparison.Ordinal);
+            Assert.Contains("0:52.67", text, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task LaterRunOrderedWithoutResultsIsNotInvalidatedByTheTimingOfTheRunBefore()
     {
         var root = Path.Combine(Path.GetTempPath(), "openskitime-class-results", Guid.NewGuid().ToString("N"));
