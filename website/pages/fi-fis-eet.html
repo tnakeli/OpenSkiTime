@@ -1,7 +1,7 @@
 <section class="shell page-heading task-heading">
   <p class="eyebrow">Ajanotto-ohje · OpenSkiTime 0.8.0</p>
   <h1>Näin lasket EET-ajan, kun A-järjestelmältä puuttuu maaliaika</h1>
-  <p>Saat korvaavan maaliajan eli EET-ajan vähentämällä laskijan B-maaliajasta vertailulaskijoiden maaliaikojen erojen (B − A) keskiarvon. Avaa <strong>Timing → Edit result → EET</strong> ja tarkista kellonaikaparit ennen tallennusta.</p>
+  <p>Saat korvaavan maaliajan eli EET-ajan, kun vähennät laskijan B-maaliajasta vertailulaskijoiden maaliaikaerojen (B − A) pyöristetyn keskiarvon. Avaa <strong>Timing → Edit result → EET</strong> ja tarkista kellonaikaparit ennen tallennusta.</p>
 </section>
 <section class="shell guide-layout section task-guide">
   <nav class="guide-nav" aria-label="EET-laskenta">
@@ -29,7 +29,7 @@
         <figcaption><b>Kymmenen vertailuparia</b><span>Numeron 11 B-aika on 19:07:40.8125000 ja A-aika 19:07:40.8100000. Ero on +0.0025000 s.</span></figcaption>
       </figure>
       <ol class="calculation">
-        <li><strong>Laske korjaus.</strong> Kymmenen erotuksen (B − A) summa on +0.0303000 s. Jaa summa kymmenellä. Saat korjaukseksi <b>+0.0030300 s</b>. Pyöristä keskiarvo käytetyn kellotarkkuuden mukaisesti vähintään sekunnin tuhannesosiin.</li>
+        <li><strong>Laske korjaus.</strong> Kymmenen erotuksen (B − A) summa on +0.0303000 s. Jaa summa kymmenellä. OpenSkiTime pyöristää keskiarvon yhtä moneen desimaaliin kuin A-järjestelmän epätarkimmassa vertailuajassa on, kuitenkin vähintään kolmeen desimaaliin. Tässä kaikissa A-ajoissa on seitsemän desimaalia, joten korjaus on <b>+0.0030300 s</b>.</li>
         <li><strong>Korjaa maaliaika.</strong> 19:08:25.7438000 − 0.0030300 s = <b>19:08:25.7407700</b> A-kellon ajassa.</li>
         <li><strong>Tarkista laskuaika.</strong> Vähennä A-lähtöaika 19:08:15.0000000. Erotus on 10.7407700 s. Katkaise aika vasta tässä vaiheessa sadasosiin. Tulos on <b>0:10.74</b>.</li>
       </ol>

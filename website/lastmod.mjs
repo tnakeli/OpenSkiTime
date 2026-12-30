@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { offersAiControl } from './ai-control.mjs';
 
 // Only track sources that supply page content. A template or checker change should not
 // give the whole site a new date. Read history once, including in the release build.
@@ -28,6 +29,11 @@ export function pageDate(name, dates, release) {
   if (name.endsWith('tutorials')) sources.push('tutorials.mjs');
   if (name === 'live-api') sources.push('live-api/live-reader.mjs', 'live-api/live-reader.cs', 'live-api/LiveReader.java');
   const changes = sources.map(file => dates.get(file));
+  // The getting-started guides gained one optional paragraph when v0.8.0
+  // shipped. Later installers do not change that text or show a new version.
+  if ((name === 'guide' || name === 'fi-guide') && offersAiControl(release)) {
+    changes.push('2026-12-29');
+  }
   if (release && (home || name === 'download' || name === 'fi-download' || name === 'ai' || name === 'fi-ai')) {
     const published = release.published_at;
     if (typeof published !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(published) || !Number.isFinite(Date.parse(published))) return null;

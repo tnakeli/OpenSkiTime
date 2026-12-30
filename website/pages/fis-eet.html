@@ -1,7 +1,7 @@
 <section class="shell page-heading task-heading">
   <p class="eyebrow">Timing guide · OpenSkiTime 0.8.0</p>
   <h1>How to calculate EET when system A misses a finish</h1>
-  <p>To obtain the equivalent electronic time (EET), subtract the mean difference between the B and A finish clocks from the skier’s B finish. In OpenSkiTime, use <strong>Timing → Edit result → EET</strong>. Check the paired times of day before saving.</p>
+  <p>To obtain the equivalent electronic time (EET), subtract the rounded mean of the reference finish differences (B − A) from the skier’s B finish. In OpenSkiTime, use <strong>Timing → Edit result → EET</strong>. Check the paired times of day before saving.</p>
 </section>
 <section class="shell guide-layout section task-guide">
   <nav class="guide-nav" aria-label="EET calculation">
@@ -29,7 +29,7 @@
         <figcaption><b>Ten reference pairs</b><span>For bib 11, B recorded 19:07:40.8125000 and A recorded 19:07:40.8100000. The difference is +0.0025000 s.</span></figcaption>
       </figure>
       <ol class="calculation">
-        <li><strong>Find the correction.</strong> The ten differences (B − A) total +0.0303000 s. Divide by 10 to get <b>+0.0030300 s</b>. Round the mean at the applicable clock precision, at least to milliseconds.</li>
+        <li><strong>Find the correction.</strong> The ten differences (B − A) total +0.0303000 s. Divide by 10. OpenSkiTime rounds the mean to the number of decimal places in the least precise system A reference time, with a minimum of three. Here all A times have seven decimal places, so the correction is <b>+0.0030300 s</b>.</li>
         <li><strong>Correct the finish.</strong> 19:08:25.7438000 − 0.0030300 s = <b>19:08:25.7407700</b> on the A clock.</li>
         <li><strong>Check the run time.</strong> Subtract the A start of 19:08:15.0000000. The difference is 10.7407700 s. Truncate to hundredths only now to obtain <b>0:10.74</b>.</li>
       </ol>

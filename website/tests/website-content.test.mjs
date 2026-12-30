@@ -75,6 +75,21 @@ test('lastmod follows the content used by a page, including actual release chang
   assert.equal(pageDate('fi', dates, release), '2026-12-31');
 });
 
+test('the first stable AI release changes the starting guides once in both languages', () => {
+  for (const name of ['guide', 'fi-guide']) {
+    const source = `pages/${name}.html`;
+    const dates = new Map([[source, '2026-12-20']]);
+    assert.equal(pageDate(name, dates, { tag_name: 'v0.7.2' }), '2026-12-20');
+    assert.equal(pageDate(name, dates, { tag_name: 'v0.8.0', prerelease: true }), '2026-12-20');
+    assert.equal(pageDate(name, dates, { tag_name: 'v0.8.0' }), '2026-12-29');
+    const later = { tag_name: 'v0.8.1', published_at: '2027-01-03T08:30:00Z' };
+    assert.equal(pageDate(name, dates, later), '2026-12-29');
+    dates.set(source, '2026-12-31');
+    assert.equal(pageDate(name, dates, later), '2026-12-31');
+    assert.equal(pageDate(name, new Map(), later), null);
+  }
+});
+
 test('content history excludes uncommitted changes and is optional outside a checkout', async () => {
   const temp = await mkdtemp(path.join(tmpdir(), 'ost-sitemap-'));
   const root = path.join(temp, 'website');
