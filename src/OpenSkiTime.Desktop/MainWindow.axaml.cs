@@ -523,10 +523,12 @@ public partial class MainWindow : Window
     }
 
     // One tool below the competitor grid is open at a time, so the grid keeps its height.
-    private void CompetitorTool_Expanded(object? sender, RoutedEventArgs e)
+    private async void CompetitorTool_Expanded(object? sender, RoutedEventArgs e)
     {
         if (sender is not Expander opened || opened.Parent is not Panel tools) { return; }
         foreach (var other in tools.Children.OfType<Expander>().Where(x => !ReferenceEquals(x, opened))) { other.IsExpanded = false; }
+        if (opened.Name == "CategoryRulesSection" && DataContext is DesktopViewModels vm)
+        { await vm.Competitors.RefreshCategoryPresetsAsync(); }
     }
 
     private void CompetitorGrid_Sorting(object? sender, DataGridColumnEventArgs e)

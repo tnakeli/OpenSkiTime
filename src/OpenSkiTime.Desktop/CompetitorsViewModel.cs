@@ -42,6 +42,8 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     public ObservableCollection<CompetitorGridRow> VisibleCompetitors { get; } = [];
     public ObservableCollection<DeskChangeLogEntry> DeskChangeLog { get; } = [];
     public ObservableCollection<CategoryRuleDetails> CategoryRules { get; } = [];
+    public ChoiceList<string> CategoryPresetNames { get; } = [];
+    [ObservableProperty] private string _categoryPresetName = CategoryRulePreset.DefaultName;
     public IReadOnlyList<string> CategoryGenderOptions { get; } = ["Any", "Women", "Men"];
     public bool HasDeskChangeLog => DeskChangeLog.Count > 0;
     public string UnsavedChangesText => DeskChangeLog.Count is 0 ? "All changes saved"
@@ -585,14 +587,41 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         });
     }
 
+    internal Task RefreshCategoryPresetsAsync() => Views.Window.GuardAsync(async () =>
+    {
+        var sets = await CategoryRulePresetStore.ReadAsync();
+        CategoryPresetNames.Sync(sets.Select(x => x.Name), immediate: true);
+        if (CategoryPresetName == CategoryRulePreset.DefaultName && !CategoryPresetNames.Contains(CategoryPresetName))
+        { CategoryPresetName = string.Empty; }
+    });
+
+    private string CheckedPresetName()
+    {
+        if (Views.Edits.CategoryDirty())
+        { throw new DomainValidationException("Save the edited category rule or choose New rule to discard the edit first."); }
+        return CategoryRulePreset.CleanName(CategoryPresetName);
+    }
+
+    internal async Task StoreCategoryPresetAsync(CategoryRulePreset current, IReadOnlyList<CategoryRuleValues> rules)
+    {
+        await CategoryRulePresetStore.SaveAsync(rules, current.Name, current.Rules);
+        if (!CategoryPresetNames.Contains(current.Name)) { CategoryPresetNames.Add(current.Name); }
+    }
+
     [RelayCommand]
     private async Task SaveCategoryRulesPresetAsync()
     {
         await Views.Window.GuardAsync(async () =>
         {
-            await CategoryRulePresetStore.SaveAsync(CategoryRules.Select(x => x.Values).ToArray());
+            var name = CheckedPresetName();
+            var rules = CategoryRules.Select(x => x.Values).ToArray();
+            var current = CategoryRulePreset.Find(await CategoryRulePresetStore.ReadAsync(), name);
+            if (rules.Length > 0 && current.Rules.Count > 0 && !current.Rules.SequenceEqual(rules)
+                && !await dialogs.ConfirmReplaceCategoryPresetAsync(current.Name)) { return; }
+            await StoreCategoryPresetAsync(current, rules);
+            if (CategoryPresetName.Trim() == name) { CategoryPresetName = current.Name; }
             Views.Window.RecordDesktopAction("preferences.categories");
-            Views.Window.SetStatus($"Saved {CategoryRules.Count} category rules for reuse on this computer.");
+            Views.Window.SetStatus($"Saved {rules.Length} category rules as '{current.Name}' on this computer.");
         });
     }
 
@@ -601,14 +630,15 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
     {
         await Views.Window.GuardAsync(async () =>
         {
+            var name = CheckedPresetName();
             EnsureDeskClean();
             await Views.Timing.TimingListeningTask; // timing of the view just left has ended before this saves
             var series = await Views.Edits.CheckedDeskAsync();
-            var rules = await CategoryRulePresetStore.LoadAsync();
+            var rules = await CategoryRulePresetStore.LoadAsync(name);
             await workspace.ReplaceCategoryRulesAsync(rules, series.Revision, Views.Timing.Command());
             await LoadCompetitorDeskAsync();
             NewCategoryRule();
-            Views.Window.SetStatus($"Loaded {rules.Count} saved category rules into this event series. Categories updated.");
+            Views.Window.SetStatus($"Loaded {rules.Count} category rules from '{name}'. Categories updated.");
         });
     }
 

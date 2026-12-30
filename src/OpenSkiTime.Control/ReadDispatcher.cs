@@ -127,6 +127,7 @@ public sealed partial class ReadDispatcher(SeriesWorkspace workspace, ITimingDec
                 "import.preview" => await ImportTable.PreviewAsync(query, workspace, Files, ct),
                 "points.preview" => await Points.ReadPreviewAsync(query, workspace, ct),
                 "startlists.preview" => await PreviewStartListAsync(query, ct),
+                "categories.presets" => query.Answer((await Preferences.ReadPresetsAsync()).Select(x => x.Name)),
                 "categories.preset" => await PresetAsync(query, ct),
                 "copy.sources" or "copy.preview" => await RaceCopies.ReadAsync(query, workspace, this, ct),
                 "skialp.preview" => await TestImport.PreviewAsync(query, workspace, Files, ct),

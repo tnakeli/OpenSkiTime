@@ -141,7 +141,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
         });
     }
 
-    private async Task StoreCategoriesFromClientAsync(IReadOnlyList<CategoryRuleValues> before,
+    private async Task StoreCategoriesFromClientAsync(CategoryRulePreset before,
         IReadOnlyList<CategoryRuleValues> after, CancellationToken ct)
     {
         await Dispatcher.UIThread.InvokeAsync(async () =>
@@ -150,7 +150,7 @@ public sealed partial class ClientControl(DesktopViewModels views, SeriesWorkspa
             if (Views.Edits.IsDisposed || Requests is null || Views.Window.ChangingSeriesFile || _savingAccess ||
                 Views.Competitors.SaveCategoryRulesPresetCommand.IsRunning || Views.Edits.OpenEditors().Any())
             { throw new ControlException(ControlErrors.Blocked, "Finish the open editor or operation first."); }
-            await Views.Competitors.CategoryRulePresetStore.SaveAsync(after, before);
+            await Views.Competitors.StoreCategoryPresetAsync(before, after);
         });
     }
 
