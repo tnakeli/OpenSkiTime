@@ -118,6 +118,35 @@ test('the next starters follow the furthest racer who started; a late starter co
   assert.deepEqual(next({ 1: 'Finished', 2: 'Finished', 3: 'Finished', 4: 'DSQ', 5: 'Review', 6: 'Finished' }), []);
 });
 
+test('a run is complete only when every starter has a final status', () => {
+  const run = { startOrder: [7, 2], results: [{ bib: 7, status: 'Finished' }] };
+  assert.equal(context.liveRunComplete({ startOrder: [], results: [] }), false);
+  assert.equal(context.liveRunComplete(run), false);
+  const completeWith = status => context.liveRunComplete({ ...run, results: [...run.results, { bib: 2, status }] });
+  for (const status of ['Ready', 'OnCourse', 'Review']) assert.equal(completeWith(status), false, status);
+  for (const status of ['Finished', 'DNF', 'DSQ', 'DNS', 'NPS']) assert.equal(completeWith(status), true, status);
+});
+
+test('completing and reopening a run changes the active class even when the pending racer is hidden', () => {
+  const classes = { 9: 'N12', 4: 'N10', 2: 'N12', 6: 'M12' };
+  const run = { startOrder: [9, 4, 2, 6], results: [] };
+  assert.equal(context.liveActiveClassBib(run), 9);
+  run.results.push({ bib: 4, status: 'OnCourse' });
+  assert.equal(context.liveActiveClassBib(run), 4);
+  run.results = [
+    { bib: 9, status: 'Review' }, { bib: 4, status: 'DNS' },
+    { bib: 2, status: 'Finished', at: '2026-01-01T10:01:00Z' },
+    { bib: 6, status: 'DNF', at: '2026-01-01T10:02:00Z' }
+  ];
+  const shown = run.results.slice(1);
+  const headings = () => Array.from(context.liveClassGroups(shown, bib => classes[bib], run.startOrder, context.liveActiveClassBib(run)), g => g.name);
+  assert.deepEqual(headings(), ['M12', 'N12', 'N10']);
+  run.results[0].status = 'NPS';
+  assert.deepEqual(headings(), ['N12', 'N10', 'M12']);
+  run.results[0].status = 'Ready';
+  assert.deepEqual(headings(), ['M12', 'N12', 'N10']);
+});
+
 test('results of a race with classes list the active class first and the others in start order', () => {
   const classes = { 1: 'N10', 2: 'N10', 3: 'M10', 4: 'M10', 5: 'N12', 6: 'N12' };
   const startOrder = [1, 2, 3, 4, 5, 6];

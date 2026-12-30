@@ -56,4 +56,6 @@ The start list PDF shows each starter's class; the PDF has one heading per block
 
 ## Timing and live results
 
-In Timing, the ranking lists classes under headings with the **active class first**: the class of the latest finisher, else of the competitor on course. The other classes follow in their category order. The live page lists its results the same way, with ranks per class (see [live timing](live-timing.md#classes)).
+In Timing, the ranking lists the **active class first**. This is the class of the latest finisher or, before the first finish, of the competitor on course. The other classes follow in their category order.
+
+The [live results page](live-timing.md#classes) ranks racers within each class and lists classes in the selected run's start order. The active class moves to the top only while that run is in progress.

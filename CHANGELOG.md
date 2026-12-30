@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- The local live results page now lists all classes in the selected run's start order once that run is complete.
+
 ## [0.8.2] - 2026-12-30
 
 This version uses live protocol 2. It keeps the same `.ost` format as 0.8.0 (version 6). It includes all changes since 0.8.0, including those from 0.8.1, which was tagged without a public download.
