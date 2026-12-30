@@ -144,6 +144,19 @@ public static class TimingReplay
             || data.Sessions.Any(s => HasPhysicalImpulses(s, data.Packets.Where(p => p.SessionId == s.Id), factory));
     }
 
+    // Same test for reports, where the messages have already been decoded.
+    internal static bool HasSourceTiming(TimingReplayData data, TimingSnapshot snapshot)
+    {
+        if (data.Audit.Any(a => a.After.Kind != DecisionKind.StartOrder)) { return true; }
+        var prior = data.Packets.Where(x => TimingProtocols.IsPriorRun(x.Protocol)).Select(x => (x.SessionId, x.Sequence)).ToHashSet();
+        return snapshot.Observations.Any(x => IsPhysicalImpulse(x.Observation)
+            && !prior.Contains((x.Observation.SessionId, x.Observation.ContentSequence ?? x.Observation.PacketSequence)));
+    }
+
+    // Ski-Alp-Pro impulses carry no physical channel yet, so the observation kind counts as well.
+    private static bool IsPhysicalImpulse(TimingObservation observation)
+        => observation.Memory is null && (observation.PhysicalChannel is not null || observation.Kind == ObservationKind.Impulse);
+
     public static bool HasInput(TimingReplayData data, TimingSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(snapshot);
@@ -177,9 +190,8 @@ public static class TimingReplay
         if (factory is null) { return device.Any(x => !prior.Contains(x.Sequence)); }
         var decoders = new StreamDecoders();
         var superseded = new List<TimingObservation>();
-        // Ski-Alp-Pro impulses carry no physical channel yet, so the observation kind counts as well.
         return device.Any(x => Decode(decoders.For(factory, session, x, superseded), x)
-            .Any(o => o.Memory is null && (o.PhysicalChannel is not null || o.Kind == ObservationKind.Impulse) && !prior.Contains(o.ContentSequence ?? o.PacketSequence)));
+            .Any(o => IsPhysicalImpulse(o) && !prior.Contains(o.ContentSequence ?? o.PacketSequence)));
     }
 
     internal const string TransportStatus = "transport-status";

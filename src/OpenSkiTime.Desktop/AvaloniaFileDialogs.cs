@@ -20,6 +20,7 @@ public interface IFileDialogs
     Task<bool> ConfirmUpgradeAsync(string fileName) => Task.FromResult(true);
     Task<bool> ConfirmRedrawAsync() => Task.FromResult(true);
     Task<bool> ConfirmRedrawBlockAsync() => Task.FromResult(true);
+    Task<bool> ConfirmReplaceCategoryPresetAsync(string name) => Task.FromResult(false);
     Task<bool> ConfirmReturnToStartAsync(string racer) => Task.FromResult(false);
     /// <summary>Confirms leaving Timing (or closing) while racers are on course.</summary>
     Task<bool> ConfirmLeaveTimingAsync(string warning) => Task.FromResult(true);
@@ -95,6 +96,10 @@ public sealed class AvaloniaFileDialogs(Window owner) : IFileDialogs
     public Task<bool> ConfirmRemoveAsync(string competitionName)
         => ConfirmAsync("Remove competition", $"Remove competition '{competitionName}' from this series?",
             "Remove", "Cancel");
+
+    public Task<bool> ConfirmReplaceCategoryPresetAsync(string name)
+        => ConfirmAsync("Replace saved category set", $"Replace '{name}' on this computer with the current event's rules?",
+            "Replace", "Cancel");
 
     public async Task<string?> ChooseStartListExportAsync(string suggestedName, bool print)
     {

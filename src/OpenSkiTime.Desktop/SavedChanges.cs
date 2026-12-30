@@ -260,7 +260,7 @@ public sealed partial class SavedChanges(DesktopViewModels views, SeriesWorkspac
         finally { _readingChanges = false; }
     }
 
-    private bool CategoryDirty() => Views.Competitors.SelectedCategoryRule is { } rule
+    internal bool CategoryDirty() => Views.Competitors.SelectedCategoryRule is { } rule
         ? CategoryFields(rule.Values, rule.Values, apply: false)
         : Views.Competitors.CategoryLabel.Length != 0 || Views.Competitors.CategoryMinYearText.Length != 0 || Views.Competitors.CategoryMaxYearText.Length != 0 ||
             Views.Competitors.CategoryGenderText != "Any" || Views.Competitors.CategoryOrderText != Views.Competitors.NewCategoryOrder;

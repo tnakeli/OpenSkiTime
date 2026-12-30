@@ -43,12 +43,15 @@ public static partial class CommandCatalogue
         yield return new("backups.configure", RiskClass.Approval, "Change automatic backup settings on this computer.", Saved,
             RequestId, Basis("backups.settings"), new("enabled", ParameterKind.YesNo, "Enable or disable automatic backups."),
             new("directory", ParameterKind.Text, "An existing absolute local folder separate from the event and application."));
-        yield return new("categories.preset", RiskClass.Read, "Read the reusable category rules from this computer.",
-            "saved rules in display order, or an empty list if no preset exists.");
-        yield return new("categories.store", RiskClass.Approval, "Save this event's age classes as the reusable set on this computer.", Saved,
-            RequestId, Basis("categories.preset"));
-        yield return new("categories.load", RiskClass.Approval, "Replace this event's age classes with the reusable set.", Saved,
-            RequestId, Basis("categories.preset"));
+        CommandParameter preset = new("name", ParameterKind.Text, "Category set name, up to 80 characters. Omit for Saved rules.");
+        yield return new("categories.presets", RiskClass.Read, "List reusable category sets on this computer.",
+            "names of the saved sets. Read categories.preset with the chosen name before copying rules.");
+        yield return new("categories.preset", RiskClass.Read, "Read one reusable category set on this computer.",
+            "saved rules in display order, or an empty list for a new name.", preset);
+        yield return new("categories.store", RiskClass.Approval, "Save this event's age classes under a new name or replace that set on this computer.", Saved,
+            RequestId, Basis("categories.preset with the same name"), preset);
+        yield return new("categories.load", RiskClass.Approval, "Replace this event's age classes with one saved set.", Saved,
+            RequestId, Basis("categories.preset with the same name"), preset);
 
         yield return new("series.edit", RiskClass.Change, "Edit event details. Omitted fields keep their saved values.", Saved,
             [RequestId, Basis("series.show"), new("series", ParameterKind.Text, "Event ID from series.show.") { Required = true },

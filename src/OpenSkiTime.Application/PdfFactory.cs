@@ -156,8 +156,8 @@ public sealed record PdfReportDescriptor(string Id, PdfReportType Type, string D
     Guid? CompetitionId, int? RunNumber, string FileName, bool CanGenerate, string? UnavailableReason, string? Folder = null)
 {
     /// <summary>
-    /// Why Generate All leaves out a report that can still be generated on its own: the referee report of a run that is not
-    /// complete, which is then a form for handwriting.
+    /// Why Generate All leaves out a report that can still be generated on its own, such as a blank referee
+    /// form or a first-run result sheet after the next run has started.
     /// </summary>
     public string? GenerateAllSkipReason { get; init; }
     /// <summary>The file's path below the series file's folder: a competition's files are in a subfolder named after its short name.</summary>
@@ -213,7 +213,7 @@ public static class ReportFileNameBuilder
             PdfReportType.CompetitionEntriesByCategory => "Entries_ByCategory",
             PdfReportType.CompetitionEntriesByPoints => "Entries_ByPoints",
             PdfReportType.StartList or PdfReportType.RefereeReport => type + "_Run" + (run ?? throw new ArgumentException("Run is required.", nameof(run))).ToString(CultureInfo.InvariantCulture),
-            PdfReportType.ClassResults => "Results",
+            PdfReportType.ClassResults => run is null ? "Results" : "Results_Run" + run.Value.ToString(CultureInfo.InvariantCulture),
             _ => type.ToString()
         };
         return CleanName(shortName) + "_" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "_" + suffix + ".pdf";
@@ -284,7 +284,18 @@ public static class ReportCatalog
         if (race.Values.RaceType != RaceType.Fis)
         {
             // A Club race has results per class; the FIS penalty and official results do not apply to it.
-            Add(PdfReportType.ClassResults, "Results", reason: source.Runs.Any(x => x.Source.Sessions.Count > 0 || x.Timing.Results.Any(r => r.Status != TimingStatus.Ready)) ? null : "Record timing first.");
+            static bool HasTiming(RunReportData run) => run.Source.Sessions.Count > 0 || run.Timing.Results.Any(r => r.Status != TimingStatus.Ready);
+            if (race.Values.RunCount > 1)
+            {
+                // Manually entered Run 1 results are stored on the Run 2 start list.
+                var first = source.Runs.Any(x => x.List.Plan.RunNumber == 1
+                    && (TimingReplay.HasSourceTiming(x.Source, x.Timing) || ClassResultsBuilder.SavedResults(source, x).Count > 0));
+                var laterStarted = source.Runs.Any(x => x.List.Plan.RunNumber > 1
+                    && (x.List.StartedAt is not null || TimingReplay.HasSourceTiming(x.Source, x.Timing)));
+                Add(PdfReportType.ClassResults, "Results - Run 1", 1, first ? null : "Record Run 1 timing first.",
+                    laterStarted ? "Generate All leaves Run 1 results unchanged after the next run starts. Use this row to print them." : null);
+            }
+            Add(PdfReportType.ClassResults, "Results", reason: source.Runs.Any(HasTiming) ? null : "Record timing first.");
             Add(PdfReportType.TimingReport, "Timing Report", reason: source.TimingReport is not null || source.Runs.Any(x => x.Source.Sessions.Count > 0)
                 ? null : "Save timing report metadata or capture timing first.");
             return result;

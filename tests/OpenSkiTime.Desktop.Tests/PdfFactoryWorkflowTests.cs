@@ -48,9 +48,11 @@ public partial class DesktopWorkflowTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(vm.Navigation.IsPdfFactorySection);
             Assert.False(vm.Navigation.IsFormSection);
-            // Club race: entries (7), start list and referee report per run (6), Results and Timing Report; the FIS penalty and official results do not apply.
-            Assert.Equal(15, vm.PdfFactory.PdfReports.Count);
-            Assert.Contains(vm.PdfFactory.PdfReports, x => x.Descriptor.Type == PdfReportType.ClassResults);
+            // Club race: seven entry lists, two reports per run, Run 1 and overall results, and a timing report.
+            Assert.Equal(16, vm.PdfFactory.PdfReports.Count);
+            var results = vm.PdfFactory.PdfReports.Where(x => x.Descriptor.Type == PdfReportType.ClassResults).ToArray();
+            Assert.Equal(["Results - Run 1", "Results"], results.Select(x => x.Name));
+            Assert.All(results, row => Assert.False(row.CanGenerate));
             var grid = window.GetVisualDescendants().OfType<DataGrid>().Single(x => x.Name == "PdfReportGrid");
             Assert.Equal(6, grid.Columns.Count);
             Assert.Contains(grid.Columns, column => Equals("LIVE", column.Header));
@@ -175,7 +177,7 @@ public partial class DesktopWorkflowTests
             Assert.Equal("Outdated", vm.PdfFactory.PdfReports[0].Status);
             await vm.PdfFactory.GenerateAllPdfsCommand.ExecuteAsync(null);
             Assert.Contains("7 report(s) generated", vm.PdfFactory.PdfSummary, StringComparison.Ordinal);
-            Assert.Contains("5 unavailable skipped", vm.PdfFactory.PdfSummary, StringComparison.Ordinal);
+            Assert.Contains("6 unavailable skipped", vm.PdfFactory.PdfSummary, StringComparison.Ordinal);
             // No run is complete, so Generate All makes no referee report; each can still be generated on its own.
             Assert.Contains("3 referee report(s) skipped until the run is complete.", vm.PdfFactory.PdfSummary, StringComparison.Ordinal);
             Assert.All(vm.PdfFactory.PdfReports.Where(x => x.Descriptor.Type == PdfReportType.RefereeReport), x => { Assert.True(x.CanGenerate); Assert.False(x.CanOpen); });

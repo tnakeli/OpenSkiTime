@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+This version uses live protocol 2. It keeps the same `.ost` format as 0.8.0 (version 6).
+
+### Added
+
+- **Save several sets of age classes.** In Competitors → Category rules, give each set a name and choose **Save rules for reuse**. Load one set at a time, even when age ranges overlap between sets. Your previous set appears as **Saved rules**. The CLI and MCP can also list, save and load named sets.
+- **Keep first-run results alongside the final results.** In PDF Factory, choose **Results - Run 1** for a multi-run Club race. It ranks each class by the first run alone and saves a separate `_Results_Run1.pdf`. Once the next run starts, **Generate All** leaves that file alone. **Results** keeps the existing `_Results.pdf` filename for the whole race.
+
 ### Changed
 
 - The [English](https://openskiti.me/ai/) and [Finnish](https://openskiti.me/fi/tekoaly/) guides explain how to run a race offline without AI and how an optional assistant can help with race programmes, entry lists, missing times and cup standings. ([#292](https://github.com/tnakeli/OpenSkiTime/issues/292))
@@ -400,7 +409,8 @@ First public preview of the Windows application, for rehearsals and evaluation. 
 - Local category draws, special Cup, youth, snow-seed and three-run formats are not supported. Automatic backup-time substitution and production FIS submission are pending.
 - ALGE native USB needs the vendor driver and SDK, installed separately.
 
-[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/tnakeli/OpenSkiTime/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.2
 [0.7.1]: https://github.com/tnakeli/OpenSkiTime/compare/v0.7.0...v0.7.1
