@@ -64,7 +64,7 @@ public partial class DesktopWorkflowTests
                 Assert.True(vm.Window.IsError);
                 Assert.Equal("modified", await File.ReadAllTextAsync(file));
                 dialogs.ConfirmRulesFile = _ => Task.FromResult(true);
-                using (var otherWindow = CategoryRuleFile.TryReserveReplacement(file))
+                using (var otherWindow = CategoryRuleFile.TryReserveDestination(file))
                 {
                     Assert.NotNull(otherWindow);
                     await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);

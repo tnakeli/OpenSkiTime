@@ -65,7 +65,7 @@ public static class CategoryRuleFile
 
     // As in FisDispatch.Reserve, the handle exists only while a process holds it. There is no
     // temporary lock file to remove after a crash. Both desktop and control clients use this name.
-    public static IDisposable? TryReserveReplacement(string path)
+    public static IDisposable? TryReserveDestination(string path)
     {
         var full = Path.GetFullPath(path);
         var prefix = OperatingSystem.IsWindows() ? @"Global\" : "";
@@ -78,10 +78,16 @@ public static class CategoryRuleFile
 
     // A sync client can replace a path even while a checked handle is open for deletion. Move the
     // actual destination aside, verify what was moved, then publish only into an unoccupied name.
-    public static bool TryReplace(string staged, string path, string expectedHash)
+    public static bool TryPublish(string staged, string path, string? expectedHash)
     {
-        using var writer = TryReserveReplacement(path);
-        if (writer is null || !Matches(path, expectedHash)) { return false; }
+        using var writer = TryReserveDestination(path);
+        if (writer is null) { return false; }
+        if (expectedHash is null)
+        {
+            try { File.Move(staged, path); return true; }
+            catch (IOException) when (File.Exists(path)) { return false; }
+        }
+        if (!Matches(path, expectedHash)) { return false; }
         var recovery = Path.Combine(Path.GetDirectoryName(path)!, $"Previous rules {Guid.NewGuid():N}{Extension}");
         File.Move(path, recovery);
         bool matches;

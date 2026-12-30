@@ -198,12 +198,12 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
                 output.Flush(flushToDisk: true);
             }
             CheckPath(path, target.Kind);
-            if (!target.Exists) { File.Move(staged, path); }
-            else if (target.Kind == ControlFileKind.CategoryRules)
+            if (target.Kind == ControlFileKind.CategoryRules)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!CategoryRuleFile.TryReplace(staged, path, target.ContentHash!)) { throw ReadQuery.Conflict(); }
+                if (!CategoryRuleFile.TryPublish(staged, path, target.ContentHash)) { throw ReadQuery.Conflict(); }
             }
+            else if (!target.Exists) { File.Move(staged, path); }
             else
             {
                 await using var old = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);

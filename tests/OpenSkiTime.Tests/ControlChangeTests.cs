@@ -562,6 +562,11 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Equal("Second", Assert.Single((await _workspace.ReadCompetitorDeskAsync()).Categories).Values.Label);
 
         var replace = new { request_id = Guid.NewGuid(), path, basis = await Basis("categories.list") };
+        using (var locked = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var blocked = replace with { request_id = Guid.NewGuid() };
+            Assert.Equal(ControlErrors.Blocked, (await Send("categories.replace", blocked, blocked.request_id)).Error?.Code);
+        }
         Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.replace", replace, replace.request_id)).Error?.Code);
         await File.WriteAllBytesAsync(path, first);
         Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
@@ -569,7 +574,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
 
         var retry = replace with { request_id = Guid.NewGuid() };
         Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.replace", retry, retry.request_id)).Error?.Code);
-        using (var desktop = CategoryRuleFile.TryReserveReplacement(path))
+        using (var desktop = CategoryRuleFile.TryReserveDestination(path))
         {
             Assert.NotNull(desktop);
             Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
@@ -578,6 +583,11 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await Change("categories.replace", replace with { request_id = Guid.NewGuid() });
         Assert.Equal(second, await File.ReadAllBytesAsync(path));
         Assert.False(File.Exists(path + ".lock"));
+        var export = replace with { request_id = Guid.NewGuid(), path = Path.Combine(_root.FullName, "new.ostrules") };
+        using var otherWindow = CategoryRuleFile.TryReserveDestination(export.path);
+        Assert.NotNull(otherWindow);
+        Assert.Equal(ControlErrors.Conflict, (await Send("categories.export", export, export.request_id)).Error?.Code);
+        Assert.False(File.Exists(export.path));
     }
 
     [Fact]

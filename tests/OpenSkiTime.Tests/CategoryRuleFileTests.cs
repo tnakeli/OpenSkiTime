@@ -19,15 +19,24 @@ public sealed class CategoryRuleFileTests
             var content = CategoryRuleFile.Write([new("Open", 1999, 2010, Gender.Other, 0)], 2026);
             File.WriteAllBytes(file, content);
             var expected = Convert.ToHexString(SHA256.HashData(content));
-            Assert.Throws<FileNotFoundException>(() => CategoryRuleFile.TryReplace(staged, file, expected));
+            Assert.Throws<FileNotFoundException>(() => CategoryRuleFile.TryPublish(staged, file, expected));
             Assert.Equal(content, File.ReadAllBytes(file));
             Assert.Equal([file], Directory.GetFiles(root.FullName));
             File.WriteAllText(file + ".lock", "unrelated");
             File.WriteAllBytes(staged, content);
-            Assert.True(CategoryRuleFile.TryReplace(staged, file, expected));
+            Assert.True(CategoryRuleFile.TryPublish(staged, file, expected));
             Assert.Equal("unrelated", File.ReadAllText(file + ".lock"));
         }
         finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void TiedDisplayOrdersAreComparedByRuleValueRegardlessOfStorageOrder()
+    {
+        var first = new CategoryRuleValues("Ａ", 2000, 2004, null, 2);
+        var second = new CategoryRuleValues("🎿", 2005, 2008, null, 2);
+        Assert.Empty(RaceCopy.CategoryRules([first, second], [second, first]));
+        Assert.NotEmpty(RaceCopy.CategoryRules([first, second], [second, first with { DisplayOrder = 3 }]));
     }
 
     [Fact]

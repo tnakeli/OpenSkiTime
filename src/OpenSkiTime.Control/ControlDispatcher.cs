@@ -228,7 +228,10 @@ public sealed partial class ControlDispatcher(SeriesWorkspace workspace, ReadDis
             {
                 var rules = view.Desk.Categories.Select(x => x.Values).ToArray();
                 var bytes = CategoryRuleFile.Write(rules, series.Values.EndDate.Year);
-                var file = await reads.Files.PreviewAsync(args.Text("path")!, ControlFileKind.CategoryRules, source: false, ct);
+                FilePreview file;
+                try { file = await reads.Files.PreviewAsync(args.Text("path")!, ControlFileKind.CategoryRules, source: false, ct); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { throw new ControlException(ControlErrors.Blocked, "Check access to the selected category rules file and try again."); }
                 if (file.Exists != (command.Name == "categories.replace"))
                 { throw new ControlException(ControlErrors.Blocked, file.Exists ? "Review the existing file with categories.replace." : "Use categories.export for a new file."); }
                 return new(target, command.Risk, file.Exists ? "Replace category rules file" : "Export category rules",

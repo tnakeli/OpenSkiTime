@@ -30,8 +30,8 @@ internal static class ExportFile
                 await file.WriteAsync(bytes);
                 if (!overwrite) { file.Flush(flushToDisk: true); }
             }
-            if (previous is null) { File.Move(temporary, full, overwrite); }
-            else if (!CategoryRuleFile.TryReplace(temporary, full, Convert.ToHexString(SHA256.HashData(previous))))
+            if (overwrite) { File.Move(temporary, full, overwrite: true); }
+            else if (!CategoryRuleFile.TryPublish(temporary, full, previous is null ? null : Convert.ToHexString(SHA256.HashData(previous))))
             { throw new DomainValidationException("The destination file changed or is in use. Check it and try saving again."); }
         }
         catch

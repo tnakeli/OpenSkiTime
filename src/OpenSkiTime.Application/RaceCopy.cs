@@ -110,7 +110,7 @@ public static class RaceCopy
     public static IReadOnlyList<CopyField> CategoryRules(IReadOnlyList<CategoryRuleValues> source, IReadOnlyList<CategoryRuleValues> current)
     {
         ArgumentNullException.ThrowIfNull(source); ArgumentNullException.ThrowIfNull(current);
-        if (source.SequenceEqual(current)) { return []; }
+        if (source.Count == current.Count && source.ToHashSet().SetEquals(current)) { return []; }
         // Show the saved order too, including a change that keeps the same relative position.
         static Dictionary<string, string> Entries(IReadOnlyList<CategoryRuleValues> rules) =>
             rules.ToDictionary(x => x.Label, x => $"{Rule(x)} · Order {x.DisplayOrder.ToString(CultureInfo.InvariantCulture)}", StringComparer.Ordinal);

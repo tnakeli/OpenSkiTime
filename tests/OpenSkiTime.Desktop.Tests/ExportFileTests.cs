@@ -1,5 +1,7 @@
 using System.Text;
+using OpenSkiTime.Application;
 using OpenSkiTime.Desktop;
+using OpenSkiTime.Domain;
 using Xunit;
 
 namespace OpenSkiTime.Tests;
@@ -24,8 +26,14 @@ public sealed class ExportFileTests : IDisposable
     public async Task ANewExportCannotReplaceAFileThatAppearedAfterChoosingTheName()
     {
         var path = Path.Combine(_folder, "Club.ostrules");
+        using (var otherWindow = CategoryRuleFile.TryReserveDestination(path))
+        {
+            Assert.NotNull(otherWindow);
+            await Assert.ThrowsAsync<DomainValidationException>(() => ExportFile.WriteCategoryRulesAsync(path, "new"u8.ToArray(), previous: null));
+            Assert.Empty(Directory.GetFiles(_folder));
+        }
         await File.WriteAllTextAsync(path, "another window");
-        await Assert.ThrowsAsync<IOException>(() => ExportFile.WriteCategoryRulesAsync(path, "new"u8.ToArray(), previous: null));
+        await Assert.ThrowsAsync<DomainValidationException>(() => ExportFile.WriteCategoryRulesAsync(path, "new"u8.ToArray(), previous: null));
         Assert.Equal("another window", await File.ReadAllTextAsync(path));
         Assert.Equal([path], Directory.GetFiles(_folder));
     }
