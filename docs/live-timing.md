@@ -106,7 +106,11 @@ Local requests time out after five seconds. Cloud requests time out after fiftee
 
 ### Classes
 
-In a Club race with classes every competitor carries its class (`Category`, for example `N10`) in the snapshot. Ranks, differences and totals are those within the class. The results page lists the racers class by class with a heading per class. The **active class** is listed first: the class of the latest finisher (including DNF/DSQ) of the shown run, else of the racer on course or the next to start. The other classes follow in start order. Filters hide racers only; a class without a matching racer shows no heading. A race without classes looks as before. The snapshot allows up to 99 runs.
+In a Club race with classes every competitor carries its class (`Category`, for example `N10`) in the snapshot. Ranks, differences and totals are calculated within each class. The results page groups racers under class headings.
+
+Classes follow the order in which they first appear on the selected run's start list. While that run is in progress, the **active class** moves to the top. It is the class of the latest finisher (including DNF or DSQ), or, before the first finish, of the racer on course or the next to start.
+
+Once every starter has a result of Finished, DNS, NPS, DNF or DSQ, all classes return to that run's start order. This also applies when viewing a completed run while a later run is in progress. A missing result or a result under review keeps the run open. Filters hide racers and empty headings without changing the order of the remaining classes. The snapshot allows up to 99 runs.
 
 ## Viewer synchronization
 

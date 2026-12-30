@@ -47,9 +47,19 @@ globalThis.liveNextStarters = (run, count = 2) => {
   const waiting = run.startOrder.map((bib, i) => ({bib, i})).filter(x => status(x.bib) === 'Ready');
   return [...waiting.filter(x => x.i > started), ...waiting.filter(x => x.i < started)].slice(0, count).map(x => x.bib);
 };
-/* Results of a race with classes, class by class. Rows come in result order and keep it inside their class. The active
-   class (the one of activeBib: the latest finisher, else the racer on course or next to start) is listed first, the other
-   classes in the order they start. classOf maps a bib to its class; racers without one form a group with an empty name. */
+/* A snapshot has at most one result per starter. Missing results and results under review keep the run open. */
+globalThis.liveRunComplete = run => run.startOrder.length > 0 && run.results.length === run.startOrder.length
+  && run.results.every(r => !['Ready', 'OnCourse', 'Review'].includes(r.status));
+/* Only an unfinished run has an active class. Use the full run even when the viewer has filtered the table. */
+globalThis.liveActiveClassBib = run => {
+  if (liveRunComplete(run)) return null;
+  const last = liveLatestFinish(run.results, ['Finished', 'DNF', 'DSQ']);
+  if (last) return last.bib;
+  const onCourse = run.results.filter(r => r.status === 'OnCourse').sort((a, b) => (Date.parse(a.startedAt) || 0) - (Date.parse(b.startedAt) || 0));
+  return onCourse[0]?.bib ?? liveNextStarters(run, 1)[0];
+};
+/* Results keep their order inside each class. Classes follow start order, with the active class first if there is one.
+   classOf maps a bib to its class. Racers without one form a group with an empty name. */
 globalThis.liveClassGroups = (rows, classOf, startOrder, activeBib) => {
   const groups = new Map(), name = bib => classOf(bib) || '';
   for (const row of rows) { const key = name(row.bib); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(row); }

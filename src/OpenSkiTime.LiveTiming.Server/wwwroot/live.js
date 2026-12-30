@@ -405,7 +405,7 @@
         .map(r => { const c = competitor(r.bib); return {bib: String(r.bib), name: personName(c), nation: nationOf(c), clock: {started: r.startedAt, seen: seen(current.number, r.bib)}}; }))
       .reverse();
     // Once every starter of the current run is finished or classified, the banner says so; a stopped or stale publisher too.
-    const complete = current.startOrder.length > 0 && current.startOrder.every(bib => { const r = current.results.find(x => x.bib === bib); return r && !['Ready', 'OnCourse', 'Review'].includes(r.status); });
+    const complete = liveRunComplete(current);
     const notice = stale ? 'Waiting for publisher · Last state retained' : next.paused ? 'Publishing stopped · Last state retained' : complete ? `Run ${next.currentRun} complete` : '';
     get('course').textContent = notice; get('course').hidden = !notice;
   // The latest finisher of the current run (or the latest DNF/DSQ) stays visible even when the time ranks low; it is
@@ -522,12 +522,9 @@
       const tr = document.createElement('tr'), td = element('td', 'none', 'No racers match the filter.');
       td.colSpan = columns.length; tr.append(td); get('results').append(tr);
     }
-    // With classes the results are listed class by class, the active class first: the class of the latest finisher, else of
-    // the racer on course or the next to start.
+    // The viewer may be looking at a completed run while the banner follows a later run.
     const hasClasses = next.competitors.some(c => c.category);
-    const onCourseBibs = run.results.filter(r => r.status === 'OnCourse').sort((a, b) => (Date.parse(a.startedAt) || 0) - (Date.parse(b.startedAt) || 0));
-    const activeRacer = liveLatestFinish(run.results, ['Finished', 'DNF', 'DSQ'])?.bib ?? onCourseBibs[0]?.bib ?? liveNextStarters(run, 1)[0];
-    const groups = hasClasses ? liveClassGroups(shown, bib => competitor(bib)?.category, run.startOrder, activeRacer) : [{name: '', rows: shown}];
+    const groups = hasClasses ? liveClassGroups(shown, bib => competitor(bib)?.category, run.startOrder, liveActiveClassBib(run)) : [{name: '', rows: shown}];
     groups.forEach(group => {
     if (hasClasses) {
       const header = document.createElement('tr'), cell = element('td', 'classname');

@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - The live server asks crawlers to skip all paths and marks responses as non-indexable. Spectators can still follow links from the organizer.
 
+### Fixed
+
+- When a run finishes, the results page returns all classes to that run's start order. The last finisher remains visible above the table.
+
 ## [0.12.2] - 2026-12-15
 
 Live protocol: 2

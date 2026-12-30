@@ -263,6 +263,36 @@ def check_custom_pdfs(page, base, sid, token, request):
     print('Custom PDF check passed: sanitized names, inline disposition, rename, replace and removal.')
 
 
+def check_class_order(page, request, sid, token, state):
+    # Each class has one racer. Run 2 starts in a different order from Run 1.
+    race = copy.deepcopy(state)
+    race['competitors'] = race['competitors'][:3]
+    for racer, category in zip(race['competitors'], ['N10', 'N12', 'N14']):
+        racer['category'] = category
+    first, second = race['runs']
+    first['startOrder'] = [1, 2, 3]
+    first['results'] = [dict(bib=bib, status='Finished', hundredths=6000, rank=1, difference=0,
+                             at=f'2026-10-02T09:0{bib}:00Z') for bib in first['startOrder']]
+    second['startOrder'] = [3, 1, 2]
+    second['results'] = [dict(bib=bib, status='Finished', hundredths=5900, rank=1, difference=0,
+                              totalHundredths=11900, totalRank=1, totalDifference=0, at=f'2026-10-02T11:0{i}:00Z')
+                         for i, bib in enumerate(second['startOrder'], 1)]
+    last = second['results'].pop()
+    race['version'] += 1
+    request('PUT', f'/api/sessions/{sid}/state', race, token)
+    headings = page.locator('#results tr.group .name')
+    expect(headings).to_have_text(['N10', 'N14', 'N12'])
+    page.locator('#runs button', has_text='Run 1').click()
+    expect(headings).to_have_text(['N10', 'N12', 'N14'])
+    page.locator('#runs button', has_text='Run 2').click()
+    second['results'].append(last)
+    race['version'] += 1
+    request('PUT', f'/api/sessions/{sid}/state', race, token)
+    expect(page.locator('#course')).to_have_text('Run 2 complete')
+    expect(page.locator('#latest .bib')).to_have_text('2')
+    expect(headings).to_have_text(['N14', 'N10', 'N12'])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dotnet', default='dotnet')
@@ -788,6 +818,7 @@ def main():
             expect(page.locator('tr[data-bib="5"] td.gain .pr')).to_have_attribute('title', '1 place up since Run 1')
             expect(page.locator('tr[data-bib="1"] td.gain')).to_have_text('-1')
             expect(page.locator('tr[data-bib="1"] td.gain .pr')).to_have_class('pr down')
+            check_class_order(page, request, sid, token, second)
             page.locator('#runs button', has_text='Run 1').click()
             request('PUT', f'/api/sessions/{sid}/state', state, token)
             expect(page.locator('#runs button')).to_have_count(1)
