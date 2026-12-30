@@ -61,6 +61,15 @@ public static class CategoryRuleFile
         if (size > MaxBytes) { throw new DomainValidationException("A category rules file cannot exceed 1 MiB."); }
     }
 
+    // Both desktop and control clients must hold this lock from the final content check through replacement.
+    // CreateNew avoids opening or deleting an unrelated file at the lock path.
+    public static IDisposable? TryReserveReplacement(string path)
+    {
+        var reservation = path + ".lock";
+        try { return new FileStream(reservation, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        catch (IOException) when (File.Exists(reservation)) { return null; }
+    }
+
     private static CategoryRuleValues[] Validate(IReadOnlyList<CategoryRuleValues> rules, int eventYear)
     {
         if (rules.Count == 0 || rules.Any(x => x is null))

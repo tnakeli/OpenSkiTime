@@ -201,6 +201,8 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
             if (!target.Exists) { File.Move(staged, path); }
             else
             {
+                using var writer = target.Kind == ControlFileKind.CategoryRules
+                    ? CategoryRuleFile.TryReserveReplacement(path) ?? throw ReadQuery.Conflict() : null;
                 await using var old = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 if (Convert.ToHexString(await SHA256.HashDataAsync(old, ct)) != target.ContentHash) { throw ReadQuery.Conflict(); }
                 await RecheckAsync(target, ct);

@@ -64,8 +64,16 @@ public partial class DesktopWorkflowTests
                 Assert.True(vm.Window.IsError);
                 Assert.Equal("modified", await File.ReadAllTextAsync(file));
                 dialogs.ConfirmRulesFile = _ => Task.FromResult(true);
+                using (var otherWindow = CategoryRuleFile.TryReserveReplacement(file))
+                {
+                    Assert.NotNull(otherWindow);
+                    await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
+                    Assert.True(vm.Window.IsError);
+                    Assert.Equal("modified", await File.ReadAllTextAsync(file));
+                }
                 await desk.SaveCategoryRulesFileCommand.ExecuteAsync(null);
                 Assert.False(vm.Window.IsError, vm.Window.StatusMessage);
+                Assert.False(File.Exists(file + ".lock"));
                 Assert.Equal(original, await File.ReadAllBytesAsync(file));
                 var revision = (await workspace.ReadAsync()).Revision;
                 await File.WriteAllTextAsync(file, "{}");

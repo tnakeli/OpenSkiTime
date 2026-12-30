@@ -636,6 +636,8 @@ public sealed partial class CompetitorsViewModel(DesktopViewModels views, Series
         CheckRulesFile(path);
         var previous = File.Exists(path) ? await ReadRulesBytesAsync(path) : null;
         if (previous is not null && !await dialogs.ConfirmReplaceCategoryRulesFileAsync(Path.GetFileName(path))) { return; }
+        using var writer = previous is null ? null : CategoryRuleFile.TryReserveReplacement(path)
+            ?? throw new DomainValidationException("Another save is in progress. Try again or choose a different file name.");
         await ExportFile.WriteReviewedAsync(path, bytes, previous);
         Views.Window.RecordDesktopAction("categories.export", series);
         Views.Window.SetStatus($"Saved {rules.Length} category rules to {Path.GetFileName(path)}.");

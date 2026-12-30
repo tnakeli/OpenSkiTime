@@ -566,6 +566,18 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         await File.WriteAllBytesAsync(path, first);
         Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
         Assert.Equal(first, await File.ReadAllBytesAsync(path));
+
+        var retry = replace with { request_id = Guid.NewGuid() };
+        Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.replace", retry, retry.request_id)).Error?.Code);
+        using (var desktop = CategoryRuleFile.TryReserveReplacement(path))
+        {
+            Assert.NotNull(desktop);
+            Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
+            Assert.Equal(first, await File.ReadAllBytesAsync(path));
+        }
+        await Change("categories.replace", replace with { request_id = Guid.NewGuid() });
+        Assert.Equal(second, await File.ReadAllBytesAsync(path));
+        Assert.False(File.Exists(path + ".lock"));
     }
 
     [Fact]
