@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OpenSkiTime.Domain;
@@ -68,6 +69,47 @@ public static class CategoryRuleFile
         var reservation = path + ".lock";
         try { return new FileStream(reservation, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); }
         catch (IOException) when (File.Exists(reservation)) { return null; }
+    }
+
+    // A sync client can replace a path even while a checked handle is open for deletion. Move the
+    // actual destination aside, verify what was moved, then publish only into an unoccupied name.
+    public static bool TryReplace(string staged, string path, string expectedHash)
+    {
+        using var writer = TryReserveReplacement(path);
+        if (writer is null || !Matches(path, expectedHash)) { return false; }
+        var recovery = Path.Combine(Path.GetDirectoryName(path)!, $"Previous rules {Guid.NewGuid():N}{Extension}");
+        File.Move(path, recovery);
+        bool matches;
+        try
+        {
+            matches = Matches(recovery, expectedHash);
+            if (matches) { File.Move(staged, path); }
+        }
+        catch
+        {
+            Restore();
+            throw;
+        }
+        if (!matches) { Restore(); return false; }
+        // The export has succeeded even if the backup cannot be removed.
+        try { File.Delete(recovery); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return true;
+
+        void Restore()
+        {
+            try { File.Move(recovery, path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { throw new DomainValidationException($"Could not restore the previous file. Check '{Path.GetFileName(recovery)}' in the same folder."); }
+        }
+    }
+
+    private static bool Matches(string path, string expectedHash)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists || (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) { return false; }
+        using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read);
+        return stream.Length <= MaxBytes && Convert.ToHexString(SHA256.HashData(stream)) == expectedHash;
     }
 
     private static CategoryRuleValues[] Validate(IReadOnlyList<CategoryRuleValues> rules, int eventYear)

@@ -25,7 +25,7 @@ public sealed class ExportFileTests : IDisposable
     {
         var path = Path.Combine(_folder, "Club.ostrules");
         await File.WriteAllTextAsync(path, "another window");
-        await Assert.ThrowsAsync<IOException>(() => ExportFile.WriteReviewedAsync(path, "new"u8.ToArray(), previous: null));
+        await Assert.ThrowsAsync<IOException>(() => ExportFile.WriteCategoryRulesAsync(path, "new"u8.ToArray(), previous: null));
         Assert.Equal("another window", await File.ReadAllTextAsync(path));
         Assert.Equal([path], Directory.GetFiles(_folder));
     }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using OpenSkiTime.Application;
 using OpenSkiTime.Domain;
@@ -7,6 +8,27 @@ namespace OpenSkiTime.Tests;
 
 public sealed class CategoryRuleFileTests
 {
+    [Fact]
+    public void FailedPublicationRestoresTheApprovedFileAndReleasesTheName()
+    {
+        var root = Directory.CreateTempSubdirectory("ost-category-save-");
+        try
+        {
+            var file = Path.Combine(root.FullName, "Club.ostrules");
+            var staged = Path.Combine(root.FullName, "missing.tmp");
+            var content = CategoryRuleFile.Write([new("Open", 1999, 2010, Gender.Other, 0)], 2026);
+            File.WriteAllBytes(file, content);
+            var expected = Convert.ToHexString(SHA256.HashData(content));
+            Assert.Throws<FileNotFoundException>(() => CategoryRuleFile.TryReplace(staged, file, expected));
+            Assert.Equal(content, File.ReadAllBytes(file));
+            Assert.Equal([file], Directory.GetFiles(root.FullName));
+            File.WriteAllText(file + ".lock", "unrelated");
+            Assert.False(CategoryRuleFile.TryReplace(staged, file, expected));
+            Assert.Equal("unrelated", File.ReadAllText(file + ".lock"));
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public void FilePreservesLabelsYearsGenderAndOrderAcrossComputers()
     {

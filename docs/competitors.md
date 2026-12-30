@@ -35,6 +35,8 @@ The named sets stay on this computer. The applied rules travel with the event fi
 3. In the destination event, choose **Load from file…**. Compare **Current** and **New**, including any rows with a blank new value. Check the birth years for the destination season. **Apply** replaces all rules in that event and updates the competitors' categories. **Cancel** leaves them unchanged.
 4. To keep the imported rules as a named set on this computer, choose **Save rules for reuse**.
 
+When replacing a file, OpenSkiTime keeps the previous copy in the same folder until the new file is in place. If a save is interrupted or another program takes the filename, look for a file named `Previous rules … .ostrules`. Review it with **Load from file…** before deciding which set to keep.
+
 The portable file is UTF-8 JSON with `Version` 1 and a non-empty `Rules` array. Each rule has `Label`, `BirthYearMin`, `BirthYearMax`, `Gender` (a gender name or `null` for any) and `DisplayOrder`. The size limit is 1 MiB. The whole set must pass validation before it can replace any rules.
 
 ## Points

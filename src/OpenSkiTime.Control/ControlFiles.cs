@@ -199,10 +199,13 @@ public sealed class ControlFiles(string settings, Func<string?> openSeries, Func
             }
             CheckPath(path, target.Kind);
             if (!target.Exists) { File.Move(staged, path); }
+            else if (target.Kind == ControlFileKind.CategoryRules)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!CategoryRuleFile.TryReplace(staged, path, target.ContentHash!)) { throw ReadQuery.Conflict(); }
+            }
             else
             {
-                using var writer = target.Kind == ControlFileKind.CategoryRules
-                    ? CategoryRuleFile.TryReserveReplacement(path) ?? throw ReadQuery.Conflict() : null;
                 await using var old = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 if (Convert.ToHexString(await SHA256.HashDataAsync(old, ct)) != target.ContentHash) { throw ReadQuery.Conflict(); }
                 await RecheckAsync(target, ct);

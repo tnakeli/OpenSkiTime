@@ -210,7 +210,7 @@ public partial class DesktopWorkflowTests
     [AvaloniaTheory]
     [InlineData("cli")]
     [InlineData("mcp")]
-    public async Task CategoryPresetClientsReviewTheSelectedNameAndRules(string channel)
+    public async Task CategoryPresetAndFileRoundTripViaCliAndMcpRequiresApproval(string channel)
     {
         var root = Directory.CreateTempSubdirectory("ost-category-");
         try
