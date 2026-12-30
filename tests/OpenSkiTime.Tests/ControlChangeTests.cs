@@ -28,7 +28,7 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
     private bool _allow;
     private bool _advanced;
     private readonly List<(ControlView View, Guid? Competition)> _views = [];
-    private IReadOnlyList<CategoryRuleValues> _preset = [];
+    private readonly List<CategoryRulePreset> _presets = [];
     private AutomaticBackupSettings _backup = new(false, "");
     private readonly TestWeather _weather = new();
     private const string SavedAccount = "synthetic-account";
@@ -72,8 +72,14 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
                 () => _workspace.FilePath, () => _backup.Directory),
             new ControlPreferences(() => _backup,
                 (before, after, _) => { Assert.Equal(_backup, before); _backup = after; return Task.CompletedTask; },
-                () => Task.FromResult(_preset),
-                (before, after, _) => { Assert.Equal(_preset, before); _preset = after; return Task.CompletedTask; }),
+                () => Task.FromResult<IReadOnlyList<CategoryRulePreset>>(_presets),
+                (before, after, _) =>
+                {
+                    Assert.Equal(CategoryRulePreset.Find(_presets, before.Name).Rules, before.Rules);
+                    _presets.Remove(before);
+                    _presets.Add(before with { Rules = after });
+                    return Task.CompletedTask;
+                }),
             new SkiAlpProControl(() => _advanced, decoders, SkiAlpProFileReader.ReadCheckedAsync, () => [],
                 async (commit, context, ct) =>
                 {
@@ -269,9 +275,10 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
         await Change("categories.defaults", new { request_id = Guid.NewGuid(), basis = await Basis("categories.list") });
         await Change("categories.store", new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") });
-        Assert.NotEmpty(_preset);
+        var savedRules = Assert.Single(_presets).Rules;
+        Assert.NotEmpty(savedRules);
         await Change("categories.load", new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") });
-        Assert.Equal(_preset, (await _workspace.ReadCompetitorDeskAsync()).Categories.Select(x => x.Values));
+        Assert.Equal(savedRules, (await _workspace.ReadCompetitorDeskAsync()).Categories.Select(x => x.Values));
         var folder = _root.CreateSubdirectory("backups").FullName;
         await Change("backups.configure", new { request_id = Guid.NewGuid(), basis = await Basis("backups.settings"),
             enabled = true, directory = folder });
@@ -545,10 +552,10 @@ public sealed partial class ControlChangeTests : IAsyncLifetime
         destination.Delete();
         Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
         Assert.False(_backup.Enabled);
-        _preset = [new("Old", 2000, 2003, null, 0)];
+        _presets.Add(new(CategoryRulePreset.DefaultName, [new("Old", 2000, 2003, null, 0)]));
         var load = new { request_id = Guid.NewGuid(), basis = await Basis("categories.preset") };
         Assert.Equal(ControlErrors.ApprovalRequired, (await Send("categories.load", load, load.request_id)).Error?.Code);
-        _preset = [new("Different", 2000, 2003, null, 0)];
+        _presets[0] = new(CategoryRulePreset.DefaultName, [new("Different", 2000, 2003, null, 0)]);
         Assert.Equal(ControlErrors.Conflict, (await _requests.DecideAsync(_requests.First!.Key, true))!.Error?.Code);
         Assert.Empty((await _workspace.ReadCompetitorDeskAsync()).Categories);
     }

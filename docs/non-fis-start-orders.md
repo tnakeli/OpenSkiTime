@@ -52,7 +52,7 @@ The start list PDF shows each starter's class; the PDF has one heading per block
 
 - A Club race that already holds lists drawn with the FIS draw keeps the FIS layout; its flexible lists start from a new competition.
 - A competition with a flexible list cannot be changed to a FIS competition.
-- The Results tab, penalty and FIS XML are FIS only; class results are not implemented.
+- Penalty calculation and FIS XML are for FIS races. Print Club results by class in [PDF Factory](pdf-factory.md#club-results), including a separate Run 1 report for multi-run races.
 
 ## Timing and live results
 

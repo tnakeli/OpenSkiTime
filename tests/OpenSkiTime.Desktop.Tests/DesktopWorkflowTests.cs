@@ -1156,6 +1156,8 @@ public partial class DesktopWorkflowTests
         public required string OpenPath { get; set; }
         public required string BackupPath { get; init; }
         public bool ConfirmDiscardResult { get; set; }
+        public Func<string, Task<bool>>? ConfirmReplaceCategoryPreset { get; set; }
+        public Task<bool> ConfirmReplaceCategoryPresetAsync(string name) => ConfirmReplaceCategoryPreset?.Invoke(name) ?? Task.FromResult(false);
         public Func<string, Task<bool>>? ConfirmReturnToStart { get; set; }
         public Func<string, Task<bool>>? ConfirmLeaveTiming { get; set; }
         public string? ExportPath { get; set; }

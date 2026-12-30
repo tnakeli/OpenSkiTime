@@ -616,7 +616,7 @@
             </DataGrid>
           </StackPanel>
         </Expander>
-        <Expander Header="Category rules · birth-year range and gender" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
+        <Expander Name="CategoryRulesSection" Header="Category rules · birth-year range and gender" Expanded="CompetitorTool_Expanded" HorizontalAlignment="Stretch">
           <StackPanel Spacing="{DynamicResource FormGap}">
           <DataGrid Classes="raceGrid" ItemsSource="{Binding Competitors.CategoryRules}" SelectedItem="{Binding Competitors.SelectedCategoryRule}"
                     AutoGenerateColumns="False" IsReadOnly="True" MinHeight="70" MaxHeight="150"
@@ -641,10 +641,21 @@
             <Button Grid.Column="2" Content="New rule" Command="{Binding Competitors.NewCategoryRuleCommand}" Classes="secondaryAction" />
             <Button Grid.Column="4" Content="Save rule" Command="{Binding Competitors.SaveCategoryRuleCommand}" Classes="primaryAction" />
           </Grid>
-          <StackPanel Orientation="Horizontal" Spacing="8">
+          <local:FormRow>
+            <StackPanel Grid.Column="0" Grid.ColumnSpan="4" Classes="field">
+              <TextBlock Classes="fieldLabel" Text="CATEGORY SET ON THIS COMPUTER" />
+              <ComboBox Name="CategoryPresetPicker" IsEditable="True" ItemsSource="{Binding Competitors.CategoryPresetNames}"
+                        Text="{Binding Competitors.CategoryPresetName, Mode=TwoWay}" PlaceholderText="Type or choose a name" />
+            </StackPanel>
+            <StackPanel Grid.Column="4" Grid.ColumnSpan="8" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="{DynamicResource FormGap}">
+              <Button Content="Save rules for reuse" Command="{Binding Competitors.SaveCategoryRulesPresetCommand}" Classes="secondaryAction"
+                      ToolTip.Tip="Type a new name to save a separate copy of the current rules." />
+              <Button Content="Load saved rules (replace)" Command="{Binding Competitors.LoadCategoryRulesPresetCommand}" Classes="secondaryAction"
+                      ToolTip.Tip="Replace all rules in this event series with the selected set. Check the birth years for this season." />
+            </StackPanel>
+          </local:FormRow>
+          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource FormGap}">
             <Button Name="DefaultCategoriesButton" Content="Default classes (replace)" Command="{Binding Competitors.LoadDefaultCategoriesCommand}" Classes="secondaryAction" ToolTip.Tip="Replace the rules with the age classes of this season: N and M 10, 12, 14, 16, 18, 21 and general." />
-            <Button Content="Save rules for reuse" Command="{Binding Competitors.SaveCategoryRulesPresetCommand}" Classes="secondaryAction" />
-            <Button Content="Load saved rules (replace)" Command="{Binding Competitors.LoadCategoryRulesPresetCommand}" Classes="secondaryAction" />
             <Button Name="CopyCategoryRulesButton" Content="Copy from event file…" Tag="CategoryRules" Click="CopyFrom_Click" Classes="secondaryAction"
                     ToolTip.Tip="Replace the category rules with those of another event file, after a preview." />
             <Button Content="Update categories" Command="{Binding Competitors.UpdateCategoriesCommand}" Classes="secondaryAction" />

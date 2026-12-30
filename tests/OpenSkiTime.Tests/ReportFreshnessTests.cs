@@ -43,7 +43,7 @@ public sealed class ReportFreshnessTests
         await race.DrawSecondRunAsync();
         await race.FinishRunAsync(2);
         // The start list of Run 2 prints the gap after Run 1; the referee report lists no times.
-        await race.AssertChangesAsync(["ClassResults", "StartList 2"], async () => { await race.SelectAsync(1); await race.TimeAsync(1, 2, 5999); });
+        await race.AssertChangesAsync(["ClassResults", "ClassResults 1", "StartList 2"], async () => { await race.SelectAsync(1); await race.TimeAsync(1, 2, 5999); });
         await race.AssertChangesAsync(["ClassResults"], async () => { await race.SelectAsync(2); await race.TimeAsync(2, 2, 6999); });
         await race.AssertChangesAsync(["ClassResults", "RefereeReport 2"], () => race.DisqualifyAsync(2, 1, "Missed gate"));
         // The reason is printed only on the referee's form.
@@ -56,7 +56,7 @@ public sealed class ReportFreshnessTests
         await using var race = await Fixture.CreateAsync();
         await race.FinishRunAsync(1);
         // The FIS form of the timing report and the referee report do not name the organizer.
-        await race.AssertChangesAsync([.. s_entryLists, "ClassResults", "StartList 1"], async () =>
+        await race.AssertChangesAsync([.. s_entryLists, "ClassResults", "ClassResults 1", "StartList 1"], async () =>
         {
             var series = await race.Workspace.ReadAsync();
             await race.Workspace.SaveSeriesAsync(series.Values with { Organizer = "Another club" }, series.Revision);
@@ -67,10 +67,12 @@ public sealed class ReportFreshnessTests
         // Course data is printed with the results; the jury's referee signs the referee reports too.
         var information = RaceInformation.Empty(Race);
         information = information with { Runs = information.Runs.Select(x => x with { Gates = 42 }).ToArray() };
+        await race.AssertChangesAsync(["ClassResults", "ClassResults 1"], () => race.SaveInformationAsync(information));
+        information = information with { Runs = information.Runs.Select(x => x.Number == 2 ? x with { Gates = 48 } : x).ToArray() };
         await race.AssertChangesAsync(["ClassResults"], () => race.SaveInformationAsync(information));
         information = information with
         { Jury = information.Jury.Select(x => x.Function == "Referee" ? x with { Person = new("Test", "REFEREE", "FIN") } : x).ToArray() };
-        await race.AssertChangesAsync(["ClassResults", "RefereeReport 1", "RefereeReport 2"], () => race.SaveInformationAsync(information));
+        await race.AssertChangesAsync(["ClassResults", "ClassResults 1", "RefereeReport 1", "RefereeReport 2"], () => race.SaveInformationAsync(information));
     }
 
     [Fact]
@@ -78,9 +80,9 @@ public sealed class ReportFreshnessTests
     {
         await using var race = await Fixture.CreateAsync();
         await race.FinishRunAsync(1);
-        await race.AssertChangesAsync([.. s_entryLists, "ClassResults", "StartList 1"], () => race.Workspace.SavePrintProfileAsync(new(TopMm: 25)));
+        await race.AssertChangesAsync([.. s_entryLists, "ClassResults", "ClassResults 1", "StartList 1"], () => race.Workspace.SavePrintProfileAsync(new(TopMm: 25)));
         // The background's name is shown in the settings only.
-        await race.AssertChangesAsync([.. s_entryLists, "ClassResults", "StartList 1"],
+        await race.AssertChangesAsync([.. s_entryLists, "ClassResults", "ClassResults 1", "StartList 1"],
             () => race.Workspace.SavePrintProfileAsync(new(TopMm: 25, TemplateName: "a.pdf", TemplatePdf: PdfFactoryTests.BackgroundPdf())));
         var profile = (await race.Workspace.ReadPdfFactoryAsync()).Profile;
         await race.AssertChangesAsync([], () => race.Workspace.SavePrintProfileAsync(profile with { TemplateName = "b.pdf" }));
@@ -101,10 +103,81 @@ public sealed class ReportFreshnessTests
         PdfReportStatus Status(string key) => ReportStatusService.GetStatus(source, ReportCatalog.GetAvailableReports(source).Single(x => Fixture.Key(x) == key));
         Assert.All(s_entryLists.Append("StartList 1").Append("RefereeReport 1"), x => Assert.Equal(PdfReportStatus.Generated, Status(x)));
         Assert.Equal(PdfReportStatus.Outdated, Status("ClassResults"));
+        Assert.Equal(PdfReportStatus.Generated, Status("ClassResults 1"));
+        var firstReport = source.Settings.Reports.Single(x => x.ReportId.EndsWith("/ClassResults/1", StringComparison.Ordinal));
+        var path = Path.Combine(Path.GetDirectoryName(source.FilePath)!, firstReport.FileName);
+        var original = await File.ReadAllBytesAsync(path);
+        var later = await service.GenerateAllAsync(source, r => race.Workspace.SaveGeneratedPdfAsync(r), s_at.AddHours(1));
+        Assert.All(later, x => Assert.True(x.Success, x.Error));
+        Assert.DoesNotContain(later, x => x.ReportId == firstReport.ReportId);
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
         await race.DisqualifyAsync(1, 3, "Missed gate", select: true);
         source = await race.SourceAsync();
         Assert.Equal(PdfReportStatus.Outdated, Status("RefereeReport 1"));
+        Assert.Equal(PdfReportStatus.Outdated, Status("ClassResults 1"));
         Assert.Equal(PdfReportStatus.Generated, Status("StartList 1"));
+    }
+
+    private static async Task<string> PrintFirstRunAsync(Fixture race)
+    {
+        var source = await race.SourceAsync();
+        var report = ReportCatalog.GetAvailableReports(source).Single(x => x.Type == PdfReportType.ClassResults && x.RunNumber == 1);
+        Assert.True(report.CanGenerate, report.UnavailableReason);
+        IPdfOutput renderer = new QuestPdfRenderer();
+        var (bytes, _) = renderer.Print(source, report, s_at);
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(bytes);
+        return string.Join(" ", pdf.GetPages().SelectMany(x => x.GetWords()).Select(x => x.Text));
+    }
+
+    [Fact]
+    public async Task RunOnePdfShowsPartialTimingAndBecomesCompleteBeforeTheNextDraw()
+    {
+        await using var race = await Fixture.CreateAsync();
+        await race.FinishRunAsync(1, except: 1);
+        Assert.Contains("PRELIMINARY", await PrintFirstRunAsync(race), StringComparison.Ordinal);
+        await race.DisqualifyAsync(1, 5, "Missed gate");
+        var complete = await PrintFirstRunAsync(race);
+        Assert.DoesNotContain("PRELIMINARY", complete, StringComparison.Ordinal);
+        Assert.Contains("Disqualified - Run 1", complete, StringComparison.Ordinal);
+        Assert.Contains("Gate 12", complete, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunOnePdfReadsManuallyEnteredResultsFromTheNextStartList()
+    {
+        await using var race = await Fixture.CreateAsync();
+        await race.DrawSecondRunAsync(manual: true);
+        var text = await PrintFirstRunAsync(race);
+        Assert.DoesNotContain("PRELIMINARY", text, StringComparison.Ordinal);
+        Assert.Contains("0:55.01", text, StringComparison.Ordinal);
+
+        // A saved result linked to a different list cannot enable printing or overwrite an earlier PDF.
+        var source = await race.SourceAsync();
+        var second = source.Runs.Single(x => x.List.Plan.RunNumber == 2);
+        var unrelated = second with { List = second.List with { Plan = second.List.Plan with { SourceListId = Guid.Empty } } };
+        var stale = source with { Runs = [source.Runs.Single(x => x.List.Plan.RunNumber == 1), unrelated] };
+        var report = ReportCatalog.GetAvailableReports(stale).Single(x => x.Type == PdfReportType.ClassResults && x.RunNumber == 1);
+        Assert.False(report.CanGenerate);
+    }
+
+    [Fact]
+    public async Task RunOnePdfPrintsTheCourseSetterAndForerunnersSurnameFirst()
+    {
+        await using var race = await Fixture.CreateAsync();
+        await race.FinishRunAsync(1);
+        var information = RaceInformation.Empty(Race);
+        await race.SaveInformationAsync(information with
+        {
+            Runs = information.Runs.Select(x => x with
+            {
+                CourseSetter = new("Synthetic", x.Number == 1 ? "Setter" : "Later", "FIN"),
+                Forerunners = [new("A", new("Test", "Opener", "FIN"))]
+            }).ToArray()
+        });
+        var text = await PrintFirstRunAsync(race);
+        Assert.Contains("SETTER Synthetic", text, StringComparison.Ordinal);
+        Assert.Contains("OPENER Test", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("LATER", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,11 +199,16 @@ public sealed class ReportFreshnessTests
         await race.FinishRunAsync(1, except: 1);
         Assert.DoesNotContain("RefereeReport 1", await GenerateAllAsync());
         await race.DisqualifyAsync(1, 5, "Missed gate");
-        Assert.Equal(["ClassResults", "RefereeReport 1", "StartList 1"], await GenerateAllAsync());
+        Assert.Equal(["ClassResults", "ClassResults 1", "RefereeReport 1", "StartList 1"], await GenerateAllAsync());
         await race.DrawSecondRunAsync();
-        Assert.Equal(["ClassResults", "RefereeReport 1", "StartList 1", "StartList 2"], await GenerateAllAsync());
+        Assert.Equal(["ClassResults", "ClassResults 1", "RefereeReport 1", "StartList 1", "StartList 2"], await GenerateAllAsync());
+        // A connection check before the first start is not Run 2 timing.
+        await race.SelectAsync(2);
+        await race.Workspace.Timing!.StartAsync(new SimulatorTimingSource(), new("Test", "Synthetic", s_date), "Operator");
+        await race.Workspace.Timing.StopAsync();
+        Assert.Contains("ClassResults 1", await GenerateAllAsync());
         await race.FinishRunAsync(2);
-        Assert.Equal(["ClassResults", "RefereeReport 1", "RefereeReport 2", "StartList 1", "StartList 2"], await GenerateAllAsync());
+        Assert.Equal(["ClassResults", "RefereeReport 1", "RefereeReport 2", "StartList 1", "StartList 2", "TimingReport"], await GenerateAllAsync());
     }
 
     private sealed class Fixture : IAsyncDisposable
@@ -186,11 +264,13 @@ public sealed class ReportFreshnessTests
             _lists[run] = (await Workspace.SaveStartListAsync(request)).Revisions.Where(x => x.Plan.RunNumber == run).MaxBy(x => x.Revision)!;
         }
 
-        public async Task DrawSecondRunAsync()
+        public async Task DrawSecondRunAsync(bool manual = false)
         {
             var replay = await Workspace.ReadTimingAsync(_lists[1].Id);
-            var plan = FlexStartOrder.LaterRun(_lists[1], TimingReplay.Restore(replay, new AlgeDecoderFactory()).ToRunFinishes(), s_blocks);
-            await SaveListAsync(new(plan, (await Workspace.ReadAsync()).Revision, "Operator", "Synthetic second run", s_at, TimingReplay.InputVersion(replay)));
+            var results = manual ? _lists[1].Plan.Entries.Select(e => new RunFinish(e.Entrant.CompetitorId, FinishStatus.Finished, 5500 + e.Bib)).ToArray()
+                : TimingReplay.Restore(replay, new AlgeDecoderFactory()).ToRunFinishes();
+            var plan = FlexStartOrder.LaterRun(_lists[1], results, s_blocks);
+            await SaveListAsync(new(plan, (await Workspace.ReadAsync()).Revision, "Operator", "Synthetic second run", s_at, manual ? null : TimingReplay.InputVersion(replay)));
         }
 
         public async Task CaptureMalformedPacketAsync()

@@ -6,7 +6,7 @@ The Competitors view can read a cached alpine FIS points list offline. Expand **
 
 Registrations of Finnish races come from other services, regs.fissi.fi (FIS races) and regs-youth.fissi.fi (other races), each with its own API key; see [Update from fissi.fi](competitors.md#update-from-fissifi).
 
-Category rules remain stored in each portable event-series database. **Save rules for reuse** writes a separate local rule set under the user's application data; **Load saved rules (replace)** validates and atomically replaces the current series' rules. **Update categories** recalculates the read-only category labels from the current rules and competitor birth year/gender. Saved reusable rules are local to this computer and must be loaded explicitly into another series; the series file itself remains self-contained.
+Category rules remain stored in each portable event-series database. **Save rules for reuse** saves a [named set](competitors.md#save-and-switch-category-sets) on this computer. **Load saved rules (replace)** validates the chosen set and atomically replaces the current series' rules. **Update categories** recalculates the read-only category labels from the current rules and competitor birth year and gender.
 
 The effective-date box defaults to the first competition date when available. The download request uses `yyyy-MM-dd` at `/data-feeds/fis-points-lists/normal/AL/download` and the configured key in `X-CSRF-TOKEN`, following the supplied API example. A downloaded list is validated before replacing the cached original ZIP. The cache is shared across event series under the current user's local application data; downloads occur only on request. Settings stores the API key in Windows Credential Manager, separate from series files.
 

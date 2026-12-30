@@ -13,6 +13,7 @@ The 68 original ComboBox declarations and one new report selector are grouped be
 | Main window and Race setup | Competitions in both pickers | Flush the previous editor, then load the selected race. A failed flush posts the selection rollback. Neither picker rebuilds the races. |
 | Main window and Race setup | Disciplines, CompetitionGenders, CompetitionCategoryChoices in each | Reference choices. Changes affect the competition draft or dependent fields. |
 | Main window | CompetitionHomologations, AvailableGenders, CategoryGenderOptions | Apply the selected course or edit the row. The course search supplies results separately. |
+| Main window | CategoryPresetNames | Type or choose a set name. Opening the section and saving a set supply the choices. Only Load replaces event rules. |
 | Timing settings | Sources, Channels, AlgeDevices, TimyUsbChoices, TimingPortChoices | The first two are fixed per role. Sharing accounts or devices can feed the last three back through a role refresh. ChoiceList preserves selection until cleanup. |
 | Settings | BrandChoices, ModelChoices, ReportConnectionModes for A, B and voice, LiveRadioKeyChoices | Brand changes filter models. A model can supply the brand, so its own list also uses ChoiceList. The catalogue supplies brands separately. Other choices set fields. |
 | Timing receipt | ReportImportRuns, ReportImageRoles, ReportInputModes, ReportImages | Import options clear dependent previews. Image selection synchronizes a preview row and the bitmap. Only import and removal change images. |

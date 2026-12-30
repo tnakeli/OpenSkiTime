@@ -85,6 +85,7 @@ public sealed class PdfFactoryTests
         var source = MemorySource("", 0) with { Competition = new(Guid.NewGuid(), Competition with { RunCount = runCount }) };
         var catalog = ReportCatalog.GetAvailableReports(source);
         Assert.Equal(10 + 2 * runCount, catalog.Count);
+        Assert.DoesNotContain(catalog, x => x.Type == PdfReportType.ClassResults);
         Assert.Equal(3, catalog.Count(x => x.CompetitionId is null));
         Assert.Equal(Enumerable.Range(1, runCount), catalog.Where(x => x.Type == PdfReportType.RefereeReport).Select(x => x.RunNumber!.Value));
         Assert.Equal(catalog.Select(x => x.Id), ReportCatalog.GetAvailableReports(source).Select(x => x.Id));
@@ -95,6 +96,11 @@ public sealed class PdfFactoryTests
         Assert.All(catalog.Where(x => x.Type is PdfReportType.StartList or PdfReportType.OfficialResults or PdfReportType.PenaltyCalculation or PdfReportType.TimingReport), x => Assert.False(x.CanGenerate));
         Assert.All(catalog.Where(x => x.Type == PdfReportType.RefereeReport), x => Assert.True(x.CanGenerate));
         Assert.Equal(3, ReportCatalog.GetAvailableReports(source with { Competition = null }).Count);
+        var club = source with { Competition = new(Guid.NewGuid(), Competition with { RaceType = RaceType.Club, RunCount = runCount }) };
+        var results = ReportCatalog.GetAvailableReports(club).Where(x => x.Type == PdfReportType.ClassResults).ToArray();
+        Assert.Single(results, x => x.RunNumber is null);
+        Assert.Equal(runCount == 1 ? 1 : 2, results.Length);
+        Assert.All(results, x => Assert.False(x.CanGenerate));
     }
     [Fact]
     public void SanitizedCompetitionNamesCannotOverwriteAnotherCompetitionsReports()

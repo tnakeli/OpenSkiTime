@@ -215,7 +215,7 @@ public sealed class ControlReadTests : IDisposable
         var fixtures = new Dictionary<string, object?>
         {
             ["app.status"] = null, ["series.show"] = null, ["series.recent"] = null,
-            ["backups.settings"] = null, ["categories.preset"] = null,
+            ["backups.settings"] = null, ["categories.presets"] = null, ["categories.preset"] = null,
             ["lookups.show"] = new { operation = Guid.NewGuid() },
             ["points.search"] = new { search = "990" }, ["points.preview"] = null,
             ["skialp.preview"] = new { path = Path.Combine(_folder.FullName, "Event901.scdb"), scope = "Competitors" },
@@ -247,7 +247,7 @@ public sealed class ControlReadTests : IDisposable
                 Assert.Equal(ControlErrors.Blocked, answer.Error!.Code);
                 continue;
             }
-            if (name is "timing.eet-preview" or "results.penalty" or "import.preview" or "report.settings" or "backups.settings" or "categories.preset" or "copy.preview" or
+            if (name is "timing.eet-preview" or "results.penalty" or "import.preview" or "report.settings" or "backups.settings" or "categories.presets" or "categories.preset" or "copy.preview" or
                 "skialp.preview" or "lookups.show" or "points.search" or "points.preview" or "startlists.preview")
             { Assert.Equal(ControlErrors.Blocked, (await Send(name, args)).Error!.Code); continue; }
             var result = await Read(name, args);

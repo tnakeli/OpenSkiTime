@@ -112,7 +112,7 @@ public static partial class CommandCatalogue
         new("report.files", RiskClass.Read, "Lists the timing report files (XML) saved for a race.",
             "revision, file name, approval time, operator and the saved submission status and time.", s_competition),
 
-        new("pdf.status", RiskClass.Read, "Lists the PDF reports and whether each is up to date.",
+        new("pdf.status", RiskClass.Read, "Lists PDF reports and their status. Multi-run Club races have separate Run 1 and overall results.",
             "for each report: name, file, whether it is generated, outdated or cannot be made and why, and whether it is selected for Live.",
             s_competition with { Required = false, Description = "The race whose reports are listed too: its short name, FIS codex or ID." }),
 

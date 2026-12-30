@@ -32,7 +32,7 @@ public sealed class PdfFactoryRow : ObservableObject
     public string RelativePath => Descriptor.RelativePath;
     public string OutputPath { get; }
     public string Status { get; }
-    public string? Reason => Descriptor.UnavailableReason;
+    public string? Reason => Descriptor.UnavailableReason ?? Descriptor.GenerateAllSkipReason;
     public bool CanGenerate => Descriptor.CanGenerate;
     public bool CanOpen { get; }
     public string GenerateLabel => CanOpen ? "Regenerate" : "Generate";
@@ -396,10 +396,11 @@ public sealed partial class PdfFactoryViewModel(DesktopViewModels views, SeriesW
             }
             InvalidateLivePdfInputs();
             var failures = outcomes.Where(x => !x.Success).ToArray();
-            var skipped = id is null ? ReportCatalog.GetAvailableReports(source).Where(x => !x.CanGenerate || x.GenerateAllSkipReason is not null).ToArray() : [];
-            var waiting = skipped.Count(x => x.CanGenerate);
+            var reports = id is null ? ReportCatalog.GetAvailableReports(source) : [];
+            var unavailable = reports.Count(x => !x.CanGenerate);
+            var waiting = reports.Count(x => x.Type == PdfReportType.RefereeReport && x.CanGenerate && x.GenerateAllSkipReason is not null);
             await RefreshPdfFactoryAsync();
-            PdfSummary = $"{outcomes.Count(x => x.Success)} report(s) generated; {skipped.Length - waiting} unavailable skipped; {failures.Length} failed."
+            PdfSummary = $"{outcomes.Count(x => x.Success)} report(s) generated; {unavailable} unavailable skipped; {failures.Length} failed."
                 + (waiting == 0 ? "" : $" {waiting} referee report(s) skipped until the run is complete.")
                 + string.Join("", failures.Select(x => " " + ReportCatalog.GetAvailableReports(source).First(d => d.Id == x.ReportId).DisplayName + ": " + x.Error));
             Views.Window.SetStatus(PdfSummary, failures.Length > 0);
